@@ -23,25 +23,41 @@ function validatePostgresUrl(urlStr, expectedDbName) {
   }
 }
 
-let devPoolConfig;
+let cachedPool;
 
-if (process.env.DATABASE_URL) {
-  validatePostgresUrl(process.env.DATABASE_URL, 'clubevents');
-  devPoolConfig = { connectionString: process.env.DATABASE_URL };
-} else {
-  if (!process.env.POSTGRES_PASSWORD) {
-    throw new Error('Database configuration requires POSTGRES_PASSWORD or DATABASE_URL.');
+function getPool() {
+  if (!cachedPool) {
+    let devPoolConfig;
+    if (process.env.DATABASE_URL) {
+      validatePostgresUrl(process.env.DATABASE_URL, 'clubevents');
+      devPoolConfig = { connectionString: process.env.DATABASE_URL };
+    } else {
+      if (!process.env.POSTGRES_PASSWORD) {
+        throw new Error('Database configuration requires POSTGRES_PASSWORD or DATABASE_URL.');
+      }
+      devPoolConfig = {
+        host: '127.0.0.1',
+        port: 5432,
+        user: 'postgres',
+        password: process.env.POSTGRES_PASSWORD,
+        database: 'clubevents'
+      };
+    }
+    cachedPool = new Pool(devPoolConfig);
   }
-  devPoolConfig = {
-    host: '127.0.0.1',
-    port: 5432,
-    user: 'postgres',
-    password: process.env.POSTGRES_PASSWORD,
-    database: 'clubevents'
-  };
+  return cachedPool;
 }
 
-const pool = new Pool(devPoolConfig);
+const pool = new Proxy({}, {
+  get(target, prop) {
+    const realPool = getPool();
+    const value = realPool[prop];
+    if (typeof value === 'function') {
+      return value.bind(realPool);
+    }
+    return value;
+  }
+});
 
 function createTestPool() {
   const testUrl = process.env.DATABASE_URL_TEST;
@@ -58,7 +74,7 @@ function createTestPool() {
 }
 
 async function query(text, params) {
-  return pool.query(text, params);
+  return getPool().query(text, params);
 }
 
 module.exports = {

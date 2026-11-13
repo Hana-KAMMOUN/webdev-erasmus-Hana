@@ -75,13 +75,9 @@ Club events.
 | Tool | What it does | Who may call it |
 | --- | --- | --- |
 | upcoming_events | Lists future club events with their title, date, location, and available places | Authenticated users |
-| --- | --- | --- |
 | my_registrations | Lists the events for which the current user has an active registration | The session owner |
-| --- | --- | --- |
 | register | Registers the current user for an upcoming event, rejecting duplicates and full events | Authenticated members or organizers |
-| --- | --- | --- |
 | cancel_registration | Cancels a registration owned by the current user and releases its place | The registration owner |
-| --- | --- | --- |
 | suggest_event_text | Suggests an editable event title and summary from an organizer's short description | Organizers |
 
 ## UI
@@ -137,7 +133,7 @@ The detailed UI checklist is maintained in docs/UI.md.
 ### Slice 1: sign-in and the upcoming events list
 - [AC-11] A visitor opening /events without an application session receives a redirect to /login. A request to GET /api/events without a valid session receives HTTP 401 and no event data.
 
-- [AC-12] A user signing in with a valid seeded account reaches /events and sees the three future seeded events, each with its title, date, location, and available places. Seeded passwords are stored as hashes.
+- [AC-12] A user signing in with a valid seeded account reaches /events and sees the three future demonstration events immediately after seeding a fresh database, each with its title, date, location, and available places. Seeded passwords are stored as hashes.
 
 - [AC-13] A user submitting an incorrect password stays on the sign-in screen and sees "Invalid email or password"; no authenticated session is created.
 
@@ -156,8 +152,9 @@ The detailed UI checklist is maintained in docs/UI.md.
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
 - Implemented slice: local sign-in/sign-out, PostgreSQL-backed sessions, protected upcoming-events page, and an authenticated API returning future events in chronological order with available places.
-- Verified results: automated authentication and events integration tests passed (2 tests passed, 0 failures), and the existing MCP check passed 12/12. User-confirmed browser checks cover valid/invalid login, protected access, session persistence, logout, event display and ordering, the empty state, event deletion followed by exact restoration, loading state ("Loading events..."), offline error with Retry button, and successful recovery on Retry.
-- Criteria: based on the current criterion definitions, AC-1, AC-11, AC-12, AC-13, AC-14, AC-15, and AC-16 (success, empty state, loading, offline error, and Retry) have supporting verification and user confirmation. Handling of invalid API responses and redirection on a 401 response are implemented in the frontend code, but these two browser scenarios have not been separately tested.
+- Verified results: automated test suite passed (11 tests passed, 0 failed), service layer coverage reached 100% for lines, branches, and functions, overall line coverage reached 81.14%, and the existing MCP check passed 12/12.
+- Criteria: The automated tests and recorded browser checks together provide evidence for AC-1 and AC-11 through AC-16. User-confirmed browser checks cover valid/invalid login, protected access, session persistence, logout, event display and ordering, the empty state, event deletion followed by exact restoration, loading state ("Loading events..."), offline error with Retry button, and successful recovery on Retry.
+- Automated AC-16 check: With simulated API responses, a valid event followed by `start_time: true` shows an error and zero cards. Retry restores the valid list, an empty response clears it, and a 401 redirects to `/login`.
 - Agent corrections: initial proposals needed corrections for protected HTML routing, safe error responses, CSRF/session handling in tests, cookie extraction, sequential execution of tests sharing a database, and reversible manual-check scripts. The initial MCP launch command also required correction.
 - Specification clarification: AC-16 was clarified to distinguish an empty array from a failed or invalid API response, require a visible error with a Retry button, and redirect to /login when the session has expired (401).
 - Remaining project scope: registration actions, organizer features, Google sign-in/account linking, the model feature, and the planned ClubEvents MCP tools are not implemented in this slice and remain planned for later development.

@@ -10,7 +10,7 @@ See `SPEC.md` for goals, non-goals and acceptance criteria.
 
 ## Commands
 <!-- How to install, run, test. Keep these exact and working. -->
-- Install: npm install
+- Install: npm ci
 - Run: npm start
 - Test: npm test
 - Coverage: npm run coverage
@@ -23,9 +23,9 @@ See `SPEC.md` for goals, non-goals and acceptance criteria.
 <!-- Folder layout, naming, where business rules live, how errors are returned to the client. -->
 - Use Node.js 22, Express, PostgreSQL, and plain HTML, CSS, and JavaScript.
 - Prefer straightforward code and few dependencies over extra frameworks or abstractions.
-- HTTP handlers live in src/routes/, business rules in src/services/, and SQL access in src/data/.
+- HTTP routes live in src/app.js, protected HTML views in src/views/, business rules in src/services/, and SQL access in src/data/.
 - Keep the external model client in src/clients/.
-- Browser files live in public/, tests in test/, and numbered SQL migrations in migrations/.
+- Static assets live in public/assets/, tests in test/, and numbered SQL migrations in migrations/.
 - Every schema change gets a new numbered migration. Never silently modify an applied migration.
 - Seed data must be repeatable without duplicate rows. Use future event dates relative to seed creation.
 - Seeding must be an explicit operation, not a reset performed on every application start.
@@ -34,6 +34,86 @@ See `SPEC.md` for goals, non-goals and acceptance criteria.
 - Preserve the existing MCP server's CommonJS compatibility. Do not break it by changing the repository-wide module configuration.
 - Do not edit the course self-check scripts to make a check pass.
 - Do not fabricate test outcomes, usage statistics, or the student's manual verification notes.
+
+## Startup Procedures
+
+Configure the five required Codespaces secrets by name: `POSTGRES_PASSWORD`, `SESSION_SECRET`, `DEMO_MEMBER_PASSWORD`, `DEMO_ORGANIZER_PASSWORD`, and `DATABASE_URL_TEST` (pointing to `postgres://postgres:<password>@127.0.0.1:5432/clubevents_test`). Note that `DATABASE_URL` is optional with this local setup, `PORT` defaults to 3000, and model credentials (`GEMINI_API_KEY`, `MODEL_NAME`) are for a later feature.
+
+### 1. Fresh Codespace
+1. Install dependencies:
+   ```bash
+   npm ci
+   ```
+2. Start PostgreSQL 16 container:
+   ```bash
+   docker run -d --name clubevents-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=clubevents -v clubevents_postgres_data:/var/lib/postgresql/data postgres:16
+   ```
+3. Wait for PostgreSQL readiness (retry for up to 30 seconds, stop on timeout):
+   ```bash
+   for i in {1..30}; do
+     if docker exec clubevents-postgres pg_isready -h 127.0.0.1 -U postgres -d clubevents; then
+       break
+     fi
+     if [ $i -eq 30 ]; then
+       echo "PostgreSQL startup timeout" >&2
+       exit 1
+     fi
+     sleep 1
+   done
+   ```
+4. Check whether `clubevents_test` exists and create it only if absent (stop if query fails):
+   ```bash
+   DB_EXISTS=$(docker exec clubevents-postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname = 'clubevents_test'") || exit 1
+   if [ -z "$DB_EXISTS" ]; then
+     docker exec clubevents-postgres createdb -U postgres clubevents_test || exit 1
+   fi
+   ```
+5. Run database migrations and seed data:
+   ```bash
+   npm run db:migrate
+   npm run db:seed
+   ```
+6. Run tests and coverage:
+   ```bash
+   npm test
+   npm run coverage
+   ```
+7. Start the application:
+   ```bash
+   npm start
+   ```
+8. Open `/login` through forwarded port 3000.
+
+### 2. Existing Codespace
+1. Check container status and restart if stopped:
+   ```bash
+   if [ "$(docker inspect -f '{{.State.Running}}' clubevents-postgres 2>/dev/null)" != "true" ]; then
+     docker start clubevents-postgres
+   fi
+   ```
+2. Wait for PostgreSQL readiness (retry for up to 30 seconds, stop on timeout):
+   ```bash
+   for i in {1..30}; do
+     if docker exec clubevents-postgres pg_isready -h 127.0.0.1 -U postgres -d clubevents; then
+       break
+     fi
+     if [ $i -eq 30 ]; then
+       echo "PostgreSQL readiness timeout" >&2
+       exit 1
+     fi
+     sleep 1
+   done
+   ```
+3. (Optional) Run tests and coverage:
+   ```bash
+   npm test
+   npm run coverage
+   ```
+4. Start the application:
+   ```bash
+   npm start
+   ```
+5. Open `/login` through forwarded port 3000.
 
 ## Layers
 <!-- Fill in the file or folder for each layer. -->

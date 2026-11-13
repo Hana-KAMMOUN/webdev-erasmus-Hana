@@ -11,6 +11,8 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-10-30 | Gemini CLI — gemini-3.5-flash-lite | 1278800 | 12829 | N/A | ~$0.415712 |
 | 2026-10-31 | Gemini CLI — gemini-3.5-flash-lite | 2424043 | 41058 | N/A | ~$0.829858 |
 | 2026-11-01 | Gemini CLI — gemini-3.5-flash-lite | 4515312 | 22515 | N/A | ~$1.410881 |
+| 2026-11-11 | Gemini CLI — gemini-3.5-flash-lite | 3853404 | 24960 | N/A | ~$1.218421 |
+| 2026-11-13 | Gemini CLI — gemini-3.5-flash-lite | 4902070 | 23630 | N/A | ~$1.529696 |
 
 Session 2026-10-28: the CLI also reported 10,147 cache-read tokens.
 

@@ -47,6 +47,24 @@
           throw new Error('Invalid events response');
         }
 
+        for (const ev of events) {
+          if (!ev || typeof ev !== 'object') {
+            throw new Error('Invalid event object');
+          }
+          if (typeof ev.title !== 'string' || ev.title.trim() === '') {
+            throw new Error('Invalid event title');
+          }
+          if (typeof ev.location !== 'string' || ev.location.trim() === '') {
+            throw new Error('Invalid event location');
+          }
+          if (typeof ev.start_time !== 'string' || ev.start_time.trim() === '' || !Number.isFinite(Date.parse(ev.start_time))) {
+            throw new Error('Invalid event start date');
+          }
+          if (typeof ev.available_places !== 'number' || !Number.isInteger(ev.available_places)) {
+            throw new Error('Invalid available places');
+          }
+        }
+
         eventsStatus.style.display = 'none';
 
         if (events.length === 0) {

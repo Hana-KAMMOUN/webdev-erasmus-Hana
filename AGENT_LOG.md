@@ -47,3 +47,17 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Checkpoints: Automated checks: `npm test` passed successfully (2 tests passed, 0 failures), and MCP check passed 12/12. User-confirmed manual browser results: event display, chronological order, required information, reload, login/logout protection, narrow-screen layout, keyboard navigation, empty state ("No upcoming events."), event deletion/restoration, loading state ("Loading events..."), offline error with Retry button, and successful recovery on Retry. Handling of invalid API responses and redirection on a 401 response are implemented in the frontend code, but these two browser scenarios have not been separately tested.
 - Went wrong: Initial test runner execution failed due to stopped PostgreSQL Docker container (`ECONNREFUSED 127.0.0.1:5432`). Started `clubevents-postgres` container via Docker without modifying services, and tests passed successfully.
 - Changed by hand: None
+
+## 2026-11-11 · Database isolation, GitHub Actions, and authentication/migration tests
+- Goal: Correct test database isolation and GitHub Actions configuration, then add authentication, database and migration tests.
+- Delegated: Corrected test database isolation and GitHub Actions configuration, then added authentication, database and migration tests.
+- Checkpoints: In the Codespace, 9 tests passed, service coverage reached 100%, and overall line coverage was 76.69%, below the 80% threshold.
+- Went wrong: Overall line coverage (76.69%) was below the 80% threshold.
+- Changed by hand: None
+
+## 2026-11-13 · Development-pool tests, AC-16 frontend validation, and documentation updates
+- Goal: Test lazy creation and reuse of the development pool, fix AC-16 validation and Retry behavior, add the frontend regression test, and update SPEC.md and AGENTS.md.
+- Delegated: Tested lazy creation and reuse of the development pool, fixed AC-16 validation and Retry behavior, added the frontend regression test, and updated SPEC.md and AGENTS.md.
+- Checkpoints: Final Codespace results: 11 tests passed, 100% service coverage, 81.14% overall line coverage, and 32/32 Exercise 2 checks.
+- Went wrong: None encountered during final execution.
+- Changed by hand: User entered the two usage rows by hand.
