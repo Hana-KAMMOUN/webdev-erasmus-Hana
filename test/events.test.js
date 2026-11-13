@@ -175,3 +175,98 @@ test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async () => {
     await cleanup();
   }
 });
+
+test('AC-3: the service refuses a second member when a future event is full', async () => {
+  let testPool;
+  let userAId, userBId, organizerId, clubId, eventId;
+  const cleanup = async () => {
+    try {
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userAId, userBId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+      }
+    } finally {
+      if (testPool) {
+        await testPool.end().catch(() => {});
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac3_userA@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const userBRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac3_userB@club.test', passwordHash, 'member']
+    );
+    userBId = userBRes.rows[0].id;
+
+    const organizerRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac3_org@club.test', passwordHash, 'organizer']
+    );
+    organizerId = organizerRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name) VALUES ($1) RETURNING id',
+      ['AC3 Test Club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5) RETURNING id`,
+      [clubId, organizerId, 'Single Spot Event', 'Room A', 1]
+    );
+    eventId = eventRes.rows[0].id;
+
+    // Member A takes the only spot directly
+    await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2)',
+      [userAId, eventId]
+    );
+
+    const { registerForEvent } = require('../src/services/events');
+
+    // Member B attempts to register for the full event, expecting EventFullError
+    await assert.rejects(
+      async () => {
+        await registerForEvent(testPool, userBId, eventId);
+      },
+      (err) => {
+        return err && err.name === 'EventFullError';
+      }
+    );
+
+    // Verify member B has no registration and member A still owns the only one
+    const regCheckTotal = await testPool.query(
+      'SELECT user_id FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(regCheckTotal.rows.length, 1);
+    assert.strictEqual(regCheckTotal.rows[0].user_id, userAId);
+
+  } finally {
+    await cleanup();
+  }
+});

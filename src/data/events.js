@@ -18,4 +18,29 @@ async function getUpcomingEvents(pool) {
   return result.rows;
 }
 
-module.exports = { getUpcomingEvents };
+async function lockEventForUpdate(db, eventId) {
+  const query = `
+    SELECT id, capacity, start_time
+    FROM events
+    WHERE id = $1
+    FOR UPDATE
+  `;
+  const result = await db.query(query, [eventId]);
+  return result.rows[0];
+}
+
+async function countEventRegistrations(db, eventId) {
+  const query = `
+    SELECT COUNT(*)::int AS count
+    FROM registrations
+    WHERE event_id = $1
+  `;
+  const result = await db.query(query, [eventId]);
+  return result.rows[0].count;
+}
+
+module.exports = {
+  getUpcomingEvents,
+  lockEventForUpdate,
+  countEventRegistrations
+};
