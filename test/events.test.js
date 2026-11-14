@@ -558,3 +558,303 @@ test('AC-2, AC-17: the service successfully registers a member for an available 
     await cleanup();
   }
 });
+
+test('AC-5, AC-20: cancelling your own registration releases exactly one place', async () => {
+  let testPool;
+  let userAId, userBId, organizerId, clubId, eventId;
+  const cleanup = async () => {
+    try {
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userAId, userBId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+      }
+    } finally {
+      if (testPool) {
+        await testPool.end().catch(() => {});
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac5_userA@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const userBRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac5_userB@club.test', passwordHash, 'member']
+    );
+    userBId = userBRes.rows[0].id;
+
+    const organizerRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac5_org@club.test', passwordHash, 'organizer']
+    );
+    organizerId = organizerRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name) VALUES ($1) RETURNING id',
+      ['AC5 Test Club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5) RETURNING id`,
+      [clubId, organizerId, 'Capacity Test Event', 'Room E', 2]
+    );
+    eventId = eventRes.rows[0].id;
+
+    const regARes = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userAId, eventId]
+    );
+    const regAId = regARes.rows[0].id;
+
+    const regBRes = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userBId, eventId]
+    );
+    const regBId = regBRes.rows[0].id;
+
+    const { cancelRegistration } = require('../src/services/events');
+
+    // Act: member A cancels their registration
+    await cancelRegistration(testPool, userAId, regAId);
+
+    // Assert: member A registration is gone
+    const regAInDb = await testPool.query('SELECT * FROM registrations WHERE id = $1', [regAId]);
+    assert.strictEqual(regAInDb.rows.length, 0);
+
+    // Assert: member B registration still exists
+    const regBInDb = await testPool.query('SELECT * FROM registrations WHERE id = $1', [regBId]);
+    assert.strictEqual(regBInDb.rows.length, 1);
+
+    // Assert: exactly one place is available
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    const availablePlaces = capacity - regCount;
+    assert.strictEqual(availablePlaces, 1);
+
+  } finally {
+    await cleanup();
+  }
+});
+
+test('AC-21: a member cannot cancel another member\'s registration', async () => {
+  let testPool;
+  let userAId, userBId, organizerId, clubId, eventId;
+  const cleanup = async () => {
+    try {
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userAId, userBId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+      }
+    } finally {
+      if (testPool) {
+        await testPool.end().catch(() => {});
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac21_userA@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const userBRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac21_userB@club.test', passwordHash, 'member']
+    );
+    userBId = userBRes.rows[0].id;
+
+    const organizerRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac21_org@club.test', passwordHash, 'organizer']
+    );
+    organizerId = organizerRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name) VALUES ($1) RETURNING id',
+      ['AC21 Test Club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5) RETURNING id`,
+      [clubId, organizerId, 'One Spot Event', 'Room F', 1]
+    );
+    eventId = eventRes.rows[0].id;
+
+    // Member B occupies the only spot
+    const regBRes = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userBId, eventId]
+    );
+    const regBId = regBRes.rows[0].id;
+
+    const { cancelRegistration } = require('../src/services/events');
+
+    // Act & Assert: Member A attempts to cancel Member B's registration
+    await assert.rejects(
+      async () => {
+        await cancelRegistration(testPool, userAId, regBId);
+      },
+      (err) => {
+        return err && err.name === 'RegistrationForbiddenError';
+      }
+    );
+
+    // Verify Member B still owns the registration
+    const regBInDb = await testPool.query('SELECT user_id FROM registrations WHERE id = $1', [regBId]);
+    assert.strictEqual(regBInDb.rows.length, 1);
+    assert.strictEqual(regBInDb.rows[0].user_id, userBId);
+
+    // Verify zero places are available
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    assert.strictEqual(capacity - regCount, 0);
+
+  } finally {
+    await cleanup();
+  }
+});
+
+test('AC-25: cancelling the same registration twice releases only one place', async () => {
+  let testPool;
+  let userId, organizerId, clubId, eventId;
+  const cleanup = async () => {
+    try {
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+      }
+    } finally {
+      if (testPool) {
+        await testPool.end().catch(() => {});
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac25_user@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const organizerRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac25_org@club.test', passwordHash, 'organizer']
+    );
+    organizerId = organizerRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name) VALUES ($1) RETURNING id',
+      ['AC25 Test Club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5) RETURNING id`,
+      [clubId, organizerId, 'Double Cancel Event', 'Room G', 1]
+    );
+    eventId = eventRes.rows[0].id;
+
+    const regRes = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userId, eventId]
+    );
+    const regId = regRes.rows[0].id;
+
+    const { cancelRegistration } = require('../src/services/events');
+
+    // First cancellation: success
+    await cancelRegistration(testPool, userId, regId);
+
+    // Second cancellation: expect RegistrationNotFoundError
+    await assert.rejects(
+      async () => {
+        await cancelRegistration(testPool, userId, regId);
+      },
+      (err) => {
+        return err && err.name === 'RegistrationNotFoundError' && err.message === 'Registration not found';
+      }
+    );
+
+    // Verify event has zero registrations and exactly one available place
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    assert.strictEqual(regCount, 0);
+    assert.strictEqual(capacity - regCount, 1);
+
+  } finally {
+    await cleanup();
+  }
+});

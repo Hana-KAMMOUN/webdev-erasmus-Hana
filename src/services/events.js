@@ -1,5 +1,5 @@
 const { getUpcomingEvents: getEventsFromDb, lockEventForUpdate, countEventRegistrations } = require('../data/events');
-const { insertRegistration } = require('../data/registrations');
+const { insertRegistration, deleteRegistration } = require('../data/registrations');
 
 async function getUpcomingEvents(pool) {
   return await getEventsFromDb(pool);
@@ -23,6 +23,20 @@ class RegistrationClosedError extends Error {
   constructor(message) {
     super(message);
     this.name = 'RegistrationClosedError';
+  }
+}
+
+class RegistrationNotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RegistrationNotFoundError';
+  }
+}
+
+class RegistrationForbiddenError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RegistrationForbiddenError';
   }
 }
 
@@ -76,4 +90,33 @@ async function registerForEvent(pool, userId, eventId) {
   return registration;
 }
 
-module.exports = { getUpcomingEvents, registerForEvent, EventFullError, AlreadyRegisteredError, RegistrationClosedError };
+async function cancelRegistration(pool, userId, registrationId) {
+  const { getRegistrationById } = require('../data/registrations');
+  
+  // 1. Check existence and ownership to determine specific error
+  const registration = await getRegistrationById(pool, registrationId);
+  if (!registration) {
+    throw new RegistrationNotFoundError('Registration not found');
+  }
+  if (registration.user_id !== userId) {
+    throw new RegistrationForbiddenError('You cannot cancel another member\'s registration');
+  }
+
+  // 2. Perform parameterized DELETE to handle concurrency
+  const result = await deleteRegistration(pool, userId, registrationId);
+  if (!result) {
+    // This happens if another process deleted it between our check and delete
+    throw new RegistrationNotFoundError('Registration not found');
+  }
+}
+
+module.exports = { 
+  getUpcomingEvents, 
+  registerForEvent, 
+  cancelRegistration, 
+  EventFullError, 
+  AlreadyRegisteredError, 
+  RegistrationClosedError,
+  RegistrationNotFoundError,
+  RegistrationForbiddenError
+};

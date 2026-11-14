@@ -506,3 +506,35 @@ test('registerForEvent unit tests: error handling, rollback, translation, and re
     assert.strictEqual(releaseCount, 1);
   }
 });
+
+test('AC-25: cancellation reports a registration removed between lookup and delete', async () => {
+  const { cancelRegistration } = require('../src/services/events');
+  const userId = 7;
+  const registrationId = 42;
+  const calls = [];
+
+  const pool = {
+    async query(sql, params) {
+      const operation = sql.trim().split(/\s+/)[0].toUpperCase();
+      calls.push({ operation, params });
+
+      if (operation === 'SELECT') {
+        return { rows: [{ id: registrationId, user_id: userId, event_id: 12 }] };
+      }
+      if (operation === 'DELETE') {
+        return { rows: [] };
+      }
+      throw new Error(`Unexpected query: ${operation}`);
+    }
+  };
+
+  await assert.rejects(
+    () => cancelRegistration(pool, userId, registrationId),
+    { name: 'RegistrationNotFoundError', message: 'Registration not found' }
+  );
+
+  assert.deepStrictEqual(calls, [
+    { operation: 'SELECT', params: [registrationId] },
+    { operation: 'DELETE', params: [registrationId, userId] }
+  ]);
+});
