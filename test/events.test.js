@@ -270,3 +270,101 @@ test('AC-3: the service refuses a second member when a future event is full', as
     await cleanup();
   }
 });
+
+test('AC-4, AC-19: the service refuses duplicate registration when a member is already registered', async () => {
+  let testPool;
+  let userAId, organizerId, clubId, eventId;
+  const cleanup = async () => {
+    try {
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userAId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+      }
+    } finally {
+      if (testPool) {
+        await testPool.end().catch(() => {});
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac4_userA@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const organizerRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['ac4_org@club.test', passwordHash, 'organizer']
+    );
+    organizerId = organizerRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name) VALUES ($1) RETURNING id',
+      ['AC4 Test Club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5) RETURNING id`,
+      [clubId, organizerId, 'Duplicate Test Event', 'Room B', 2]
+    );
+    eventId = eventRes.rows[0].id;
+
+    // Give member A one registration as fixture setup
+    await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2)',
+      [userAId, eventId]
+    );
+
+    const { registerForEvent } = require('../src/services/events');
+
+    // Call registerForEvent for that same member and event. Expect a domain error named AlreadyRegisteredError
+    await assert.rejects(
+      async () => {
+        await registerForEvent(testPool, userAId, eventId);
+      },
+      (err) => {
+        return err && err.name === 'AlreadyRegisteredError';
+      }
+    );
+
+    // Verify that exactly one registration remains and one place is still available
+    const regCheck = await testPool.query(
+      'SELECT user_id FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(regCheck.rows.length, 1);
+    assert.strictEqual(regCheck.rows[0].user_id, userAId);
+
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    const availablePlaces = capacity - regCount;
+    assert.strictEqual(availablePlaces, 1);
+
+  } finally {
+    await cleanup();
+  }
+});

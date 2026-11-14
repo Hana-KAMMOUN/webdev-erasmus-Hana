@@ -12,6 +12,13 @@ class EventFullError extends Error {
   }
 }
 
+class AlreadyRegisteredError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AlreadyRegisteredError';
+  }
+}
+
 async function registerForEvent(pool, userId, eventId) {
   const client = await pool.connect();
   let txStarted = false;
@@ -38,6 +45,9 @@ async function registerForEvent(pool, userId, eventId) {
     txStarted = false;
     return registration;
   } catch (err) {
+    if (err.code === '23505' && err.constraint === 'unique_user_event') {
+      err = new AlreadyRegisteredError('You are already registered');
+    }
     if (txStarted) {
       try {
         await client.query('ROLLBACK');
@@ -55,4 +65,4 @@ async function registerForEvent(pool, userId, eventId) {
   }
 }
 
-module.exports = { getUpcomingEvents, registerForEvent, EventFullError };
+module.exports = { getUpcomingEvents, registerForEvent, EventFullError, AlreadyRegisteredError };
