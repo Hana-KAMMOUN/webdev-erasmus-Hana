@@ -19,10 +19,18 @@ class AlreadyRegisteredError extends Error {
   }
 }
 
+class RegistrationClosedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RegistrationClosedError';
+  }
+}
+
 async function registerForEvent(pool, userId, eventId) {
   const client = await pool.connect();
   let txStarted = false;
   let rollbackError = null;
+  let registration;
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     txStarted = true;
@@ -39,14 +47,16 @@ async function registerForEvent(pool, userId, eventId) {
       throw new EventFullError('This event is full');
     }
 
-    const registration = await insertRegistration(client, userId, eventId);
+    registration = await insertRegistration(client, userId, eventId);
 
     await client.query('COMMIT');
     txStarted = false;
-    return registration;
   } catch (err) {
     if (err.code === '23505' && err.constraint === 'unique_user_event') {
       err = new AlreadyRegisteredError('You are already registered');
+    }
+    if (err.code === 'P0001' && err.message === 'Registration is closed because this event has already started.') {
+      err = new RegistrationClosedError('Registration is closed because this event has already started.');
     }
     if (txStarted) {
       try {
@@ -63,6 +73,7 @@ async function registerForEvent(pool, userId, eventId) {
       // ignore release error if client already released
     }
   }
+  return registration;
 }
 
-module.exports = { getUpcomingEvents, registerForEvent, EventFullError, AlreadyRegisteredError };
+module.exports = { getUpcomingEvents, registerForEvent, EventFullError, AlreadyRegisteredError, RegistrationClosedError };

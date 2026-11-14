@@ -276,3 +276,233 @@ test('getPool creates and reuses development pool with fake Pool', async () => {
     else delete require.cache[dbPath];
   }
 });
+
+test('registerForEvent unit tests: error handling, rollback, translation, and release edge cases', async () => {
+  const { registerForEvent } = require('../src/services/events');
+
+  // 1. EventNotFoundError
+  {
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [] };
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 999),
+      (err) => err.name === 'EventNotFoundError'
+    );
+  }
+
+  // 2. EventFullError
+  {
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 1, start_time: new Date(Date.now() + 86400000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 1 }] };
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err.name === 'EventFullError'
+    );
+  }
+
+  // 3. AlreadyRegisteredError translation
+  {
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() + 86400000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) {
+          const err = new Error('Unique violation');
+          err.code = '23505';
+          err.constraint = 'unique_user_event';
+          throw err;
+        }
+        if (text === 'ROLLBACK') return;
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err.name === 'AlreadyRegisteredError' && err.message === 'You are already registered'
+    );
+  }
+
+  // 3b. Other unique violation (different constraint) propagates original error
+  {
+    const pgError = new Error('Other violation');
+    pgError.code = '23505';
+    pgError.constraint = 'other_constraint';
+
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() + 86400000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) throw pgError;
+        if (text === 'ROLLBACK') return;
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err === pgError
+    );
+  }
+
+  // 4. RegistrationClosedError translation
+  {
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() - 60000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) {
+          const err = new Error('Registration closed');
+          err.code = 'P0001';
+          err.message = 'Registration is closed because this event has already started.';
+          throw err;
+        }
+        if (text === 'ROLLBACK') return;
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err.name === 'RegistrationClosedError' && err.message === 'Registration is closed because this event has already started.'
+    );
+  }
+
+  // 4b. Other P0001 error (different message) propagates original error
+  {
+    const pgError = new Error('Some other message');
+    pgError.code = 'P0001';
+
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() - 60000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) throw pgError;
+        if (text === 'ROLLBACK') return;
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err === pgError
+    );
+  }
+
+  // 5. Successful rollback (ROLLBACK succeeds without error)
+  {
+    let rolledBack = false;
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() + 86400000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) throw new Error('Generic error');
+        if (text === 'ROLLBACK') {
+          rolledBack = true;
+          return;
+        }
+      },
+      release: () => {}
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    await assert.rejects(
+      async () => await registerForEvent(mockPool, 1, 1),
+      (err) => err.message === 'Generic error'
+    );
+    assert.strictEqual(rolledBack, true);
+  }
+
+  // 6. Rollback failure and release error handling (succeeding release and throwing release)
+  for (const shouldThrowRelease of [false, true]) {
+    const insertError = new Error('Original insert error');
+    const rollbackError = new Error('Rollback failed error');
+    const releaseCalls = [];
+    let rolledBack = false;
+    const mockClient = {
+      query: async (text) => {
+        if (text.includes('BEGIN')) return;
+        if (text.includes('FOR UPDATE')) return { rows: [{ id: 1, capacity: 5, start_time: new Date(Date.now() + 86400000) }] };
+        if (text.includes('COUNT')) return { rows: [{ count: 0 }] };
+        if (text.includes('INSERT')) throw insertError;
+        if (text === 'ROLLBACK') {
+          rolledBack = true;
+          throw rollbackError;
+        }
+      },
+      release: (err) => {
+        releaseCalls.push(err);
+        if (shouldThrowRelease) {
+          throw new Error('Release call error');
+        }
+      }
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    let caughtErr;
+    try {
+      await registerForEvent(mockPool, 1, 1);
+    } catch (err) {
+      caughtErr = err;
+    }
+
+    assert.strictEqual(caughtErr, insertError);
+    assert.strictEqual(rolledBack, true);
+    assert.strictEqual(releaseCalls.length, 1);
+    assert.strictEqual(releaseCalls[0], rollbackError);
+  }
+
+  // 7. Error during BEGIN (txStarted is false)
+  {
+    const beginError = new Error('Begin failed');
+    const queries = [];
+    let releaseCount = 0;
+    const mockClient = {
+      query: async (text) => {
+        queries.push(text);
+        if (text.includes('BEGIN')) {
+          throw beginError;
+        }
+      },
+      release: () => {
+        releaseCount++;
+      }
+    };
+    const mockPool = { connect: async () => mockClient };
+
+    let caughtErr;
+    try {
+      await registerForEvent(mockPool, 1, 1);
+    } catch (err) {
+      caughtErr = err;
+    }
+
+    assert.strictEqual(caughtErr, beginError);
+    assert.deepStrictEqual(queries, ['BEGIN ISOLATION LEVEL READ COMMITTED']);
+    assert.strictEqual(releaseCount, 1);
+  }
+});
