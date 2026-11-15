@@ -895,3 +895,164 @@ test('AC-25: cancelling the same registration twice releases only one place', as
     await cleanup();
   }
 });
+
+test('AC-18: two members compete for the last available place', async () => {
+  let testPool;
+  let server;
+  let userAId, userBId, organizerId, clubId, eventId;
+
+  const cleanup = async () => {
+    try {
+      if (server) {
+        await new Promise((resolve) => server.close(resolve));
+      }
+      if (testPool) {
+        if (eventId) {
+          await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]).catch(() => {});
+          await testPool.query('DELETE FROM events WHERE id = $1', [eventId]).catch(() => {});
+        }
+        if (clubId) {
+          await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]).catch(() => {});
+        }
+        const userIds = [userAId, userBId, organizerId].filter(Boolean);
+        if (userIds.length > 0) {
+          await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]).catch(() => {});
+        }
+        await testPool.end().catch(() => {});
+      }
+    } catch {}
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['membera_ac18@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const userBRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['memberb_ac18@club.test', passwordHash, 'member']
+    );
+    userBId = userBRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_ac18@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['AC18 Club', 'ac18-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Last Place Event', 'Room 18', 1, 'ac18-event']
+    );
+    eventId = eventRes.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-ac18-12345',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    async function loginMember(email, password) {
+      const tokenRes = await fetch(`${baseUrl}/api/csrf-token`);
+      const tokenData = await tokenRes.json();
+      const cookie = extractCookie(tokenRes, 'connect.sid');
+
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-csrf-token': tokenData.csrfToken,
+          'Cookie': `connect.sid=${cookie}`
+        },
+        body: JSON.stringify({ email, password })
+      });
+      assert.strictEqual(loginRes.status, 200);
+      const sessionCookie = extractCookie(loginRes, 'connect.sid');
+
+      const csrfRes = await fetch(`${baseUrl}/api/csrf-token`, {
+        headers: { 'Cookie': `connect.sid=${sessionCookie}` }
+      });
+      assert.strictEqual(csrfRes.status, 200);
+      const csrfData = await csrfRes.json();
+
+      return { sessionCookie, csrfToken: csrfData.csrfToken };
+    }
+
+    const memberA = await loginMember('membera_ac18@club.test', 'Password123!');
+    const memberB = await loginMember('memberb_ac18@club.test', 'Password123!');
+
+    assert.ok(memberA.sessionCookie);
+    assert.ok(memberB.sessionCookie);
+    assert.notStrictEqual(memberA.sessionCookie, memberB.sessionCookie);
+
+    const [resA, resB] = await Promise.all([
+      fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+        method: 'POST',
+        headers: {
+          'Cookie': `connect.sid=${memberA.sessionCookie}`,
+          'x-csrf-token': memberA.csrfToken
+        }
+      }).then(async res => ({ member: 'A', userId: userAId, res, json: await res.json().catch(() => ({})) })),
+      fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+        method: 'POST',
+        headers: {
+          'Cookie': `connect.sid=${memberB.sessionCookie}`,
+          'x-csrf-token': memberB.csrfToken
+        }
+      }).then(async res => ({ member: 'B', userId: userBId, res, json: await res.json().catch(() => ({})) }))
+    ]);
+
+    const statuses = [resA.res.status, resB.res.status].sort();
+    assert.deepStrictEqual(statuses, [201, 409]);
+
+    const conflictRes = resA.res.status === 409 ? resA : resB;
+    const successRes = resA.res.status === 201 ? resA : resB;
+
+    assert.deepStrictEqual(conflictRes.json, { error: 'This event is full' });
+
+    const regCheck = await testPool.query(
+      'SELECT user_id FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(regCheck.rows.length, 1);
+    assert.strictEqual(regCheck.rows[0].user_id, successRes.userId);
+
+    const eventsRes = await fetch(`${baseUrl}/api/events`, {
+      headers: { 'Cookie': `connect.sid=${memberA.sessionCookie}` }
+    });
+    assert.strictEqual(eventsRes.status, 200);
+    const eventsList = await eventsRes.json();
+    const targetEvent = eventsList.find(e => e.id === eventId);
+    assert.ok(targetEvent);
+    assert.strictEqual(targetEvent.available_places, 0);
+
+  } finally {
+    await cleanup();
+  }
+});
