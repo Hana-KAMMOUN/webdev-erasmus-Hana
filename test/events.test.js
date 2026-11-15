@@ -1631,3 +1631,348 @@ test('AC-21 HTTP security: DELETE /api/registrations/:registrationId authenticat
     }
   }
 });
+
+test('AC-19 HTTP: duplicate registration for the same member returns 409', async () => {
+  let testPool;
+  let server;
+  let userId, organizerId, clubId, eventId;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (eventId) {
+        await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]);
+        await testPool.query('DELETE FROM events WHERE id = $1', [eventId]);
+      }
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      if (userId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [userId]);
+      }
+      if (organizerId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [organizerId]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['member_ac19_http@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_ac19_http@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['AC19 HTTP Club', 'ac19-http-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'AC19 HTTP Event', 'Room 19', 2, 'ac19-http-event']
+    );
+    eventId = eventRes.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-ac19-http',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const member = await loginMember(baseUrl, 'member_ac19_http@club.test', 'Password123!');
+
+    // First registration attempt
+    const res1 = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${member.sessionCookie}`,
+        'x-csrf-token': member.csrfToken
+      }
+    });
+    assert.strictEqual(res1.status, 201);
+
+    // Second registration attempt (duplicate)
+    const res2 = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${member.sessionCookie}`,
+        'x-csrf-token': member.csrfToken
+      }
+    });
+    assert.strictEqual(res2.status, 409);
+    assert.deepStrictEqual(await res2.json(), { error: 'You are already registered' });
+
+    // Verify database: exactly one registration exists, belongs to member, leaves one place available
+    const regCheck = await testPool.query(
+      'SELECT user_id FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(regCheck.rows.length, 1);
+    assert.strictEqual(regCheck.rows[0].user_id, userId);
+
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    assert.strictEqual(capacity - regCount, 1);
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});
+
+test('AC-23 HTTP: registering for an event that has already started returns 409', async () => {
+  let testPool;
+  let server;
+  let userId, organizerId, clubId, eventId;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (eventId) {
+        await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]);
+        await testPool.query('DELETE FROM events WHERE id = $1', [eventId]);
+      }
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      if (userId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [userId]);
+      }
+      if (organizerId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [organizerId]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['member_ac23_http@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_ac23_http@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['AC23 HTTP Club', 'ac23-http-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'AC23 HTTP Event', 'Room 23', 1, 'ac23-http-event']
+    );
+    eventId = eventRes.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-ac23-http',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const member = await loginMember(baseUrl, 'member_ac23_http@club.test', 'Password123!');
+
+    const res = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${member.sessionCookie}`,
+        'x-csrf-token': member.csrfToken
+      }
+    });
+    assert.strictEqual(res.status, 409);
+    assert.deepStrictEqual(await res.json(), { error: 'Registration is closed because this event has already started.' });
+
+    // Verify database: zero registrations exist and one place remains available
+    const regCheck = await testPool.query(
+      'SELECT count(*) FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(Number(regCheck.rows[0].count), 0);
+
+    const eventCheck = await testPool.query(
+      'SELECT capacity, (SELECT count(*) FROM registrations WHERE event_id = events.id) as reg_count FROM events WHERE id = $1',
+      [eventId]
+    );
+    const capacity = eventCheck.rows[0].capacity;
+    const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
+    assert.strictEqual(capacity - regCount, 1);
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});
+
+test('AC-24 HTTP: registering for a non-existent event returns 404', async () => {
+  let testPool;
+  let server;
+  let userId, organizerId, clubId, absentEventId;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      if (userId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [userId]);
+      }
+      if (organizerId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [organizerId]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['member_ac24_http@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_ac24_http@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['AC24 HTTP Club', 'ac24-http-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    // Create and delete a fixture event to obtain a valid positive absent event ID
+    const tempEventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Temp Absent Event', 'Room 24', 1, 'ac24-temp-event']
+    );
+    absentEventId = tempEventRes.rows[0].id;
+    await testPool.query('DELETE FROM events WHERE id = $1', [absentEventId]);
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-ac24-http',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const member = await loginMember(baseUrl, 'member_ac24_http@club.test', 'Password123!');
+
+    const res = await fetch(`${baseUrl}/api/events/${absentEventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${member.sessionCookie}`,
+        'x-csrf-token': member.csrfToken
+      }
+    });
+    assert.strictEqual(res.status, 404);
+    assert.deepStrictEqual(await res.json(), { error: 'Event not found' });
+
+    // Verify that no registration was created for that ID
+    const regCheck = await testPool.query(
+      'SELECT count(*) FROM registrations WHERE event_id = $1',
+      [absentEventId]
+    );
+    assert.strictEqual(Number(regCheck.rows[0].count), 0);
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});
