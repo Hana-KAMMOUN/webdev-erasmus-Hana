@@ -199,6 +199,50 @@ test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async (t) => {
       assert.strictEqual(registeredEvent.available_places, 19);
     });
 
+    // AC-20: a signed-in member cancels their own registration.
+    await t.test('AC-20: cancelling your own registration releases the place and returns 204', async () => {
+      const cookieHeader = `connect.sid=${sessionCookie}`;
+
+      const regQuery = await testPool.query(
+        'SELECT id FROM registrations WHERE user_id = $1 AND event_id = $2',
+        [userId, ev2Id]
+      );
+      assert.strictEqual(regQuery.rows.length, 1);
+      const registrationId = regQuery.rows[0].id;
+
+      const csrfRes2 = await fetch(`${baseUrl}/api/csrf-token`, {
+        headers: { Cookie: cookieHeader }
+      });
+      assert.strictEqual(csrfRes2.status, 200);
+      const { csrfToken: csrfToken2 } = await csrfRes2.json();
+
+      const cancelRes = await fetch(`${baseUrl}/api/registrations/${registrationId}`, {
+        method: 'DELETE',
+        headers: {
+          Cookie: cookieHeader,
+          'x-csrf-token': csrfToken2
+        }
+      });
+      assert.strictEqual(cancelRes.status, 204);
+      const cancelText = await cancelRes.text();
+      assert.strictEqual(cancelText, '');
+
+      const regCheck = await testPool.query(
+        'SELECT id FROM registrations WHERE id = $1',
+        [registrationId]
+      );
+      assert.strictEqual(regCheck.rows.length, 0);
+
+      const listRes2 = await fetch(`${baseUrl}/api/events`, {
+        headers: { Cookie: cookieHeader }
+      });
+      assert.strictEqual(listRes2.status, 200);
+      const eventsAfterCancel = await listRes2.json();
+      const eventAfterCancel = eventsAfterCancel.find(event => event.id === ev2Id);
+      assert.ok(eventAfterCancel);
+      assert.strictEqual(eventAfterCancel.available_places, 20);
+    });
+
     // 4. Deleting one event directly from DB removes it from GET /api/events (AC-14)
     await testPool.query('DELETE FROM events WHERE id = $1', [ev2Id]);
     const resDeleted = await fetch(`${baseUrl}/api/events`, {

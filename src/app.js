@@ -4,7 +4,7 @@ const pgSession = require('connect-pg-simple')(session);
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { authenticateUser } = require('./services/auth');
-const { getUpcomingEvents, registerForEvent } = require('./services/events');
+const { getUpcomingEvents, registerForEvent, cancelRegistration } = require('./services/events');
 
 function createApp(options = {}) {
   const {
@@ -54,8 +54,9 @@ function createApp(options = {}) {
     }
   }));
 
-  // Require authentication for event registration POST before CSRF protection
+  // Require authentication for event registration POST and DELETE before CSRF protection
   app.post('/api/events/:eventId/registrations', requireAuth);
+  app.delete('/api/registrations/:registrationId', requireAuth);
 
   // CSRF protection middleware
   app.use((req, res, next) => {
@@ -173,6 +174,31 @@ function createApp(options = {}) {
         err.name === 'RegistrationClosedError'
       ) {
         return res.status(409).json({ error: err.message });
+      }
+      next(err);
+    }
+  });
+
+  app.delete('/api/registrations/:registrationId', async (req, res, next) => {
+    try {
+      const regIdStr = req.params.registrationId;
+      if (!/^\d+$/.test(regIdStr)) {
+        return res.status(400).json({ error: 'Invalid registration ID' });
+      }
+      const registrationId = Number(regIdStr);
+      if (registrationId < 1 || registrationId > 2147483647) {
+        return res.status(400).json({ error: 'Invalid registration ID' });
+      }
+
+      const userId = req.session.userId;
+      await cancelRegistration(pool, userId, registrationId);
+      res.status(204).end();
+    } catch (err) {
+      if (err.name === 'RegistrationNotFoundError') {
+        return res.status(404).json({ error: 'Registration not found' });
+      }
+      if (err.name === 'RegistrationForbiddenError') {
+        return res.status(403).json({ error: err.message });
       }
       next(err);
     }
