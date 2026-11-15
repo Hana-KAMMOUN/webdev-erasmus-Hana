@@ -158,3 +158,301 @@ test('AC-16 frontend integration and error recovery test', async () => {
   assert.strictEqual(fetchedUrls[3], '/api/events');
   assert.strictEqual(windowMock.location.href, '/login');
 });
+
+test('AC-22 UI: my-registrations loading, error retry, cancellation with distinct IDs, and empty state with link', async () => {
+  const htmlPath = path.join(__dirname, '../src/views/my-registrations.html');
+  const htmlContent = fs.readFileSync(htmlPath, 'utf8');
+  const scriptMatch = htmlContent.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const scriptCode = scriptMatch[1];
+
+  const fetchedUrls = [];
+  const fetchOptions = [];
+
+  let resolveInitial;
+  const initialPromise = new Promise(res => { resolveInitial = res; });
+
+  let resolveRefresh;
+  const refreshPromise = new Promise(res => { resolveRefresh = res; });
+
+  const registeredEvent = {
+    id: 101, // event ID
+    registration_id: 501, // distinct registration ID
+    title: 'My Special Event',
+    location: 'Room 101',
+    start_time: new Date(Date.now() + 86400000).toISOString(),
+    available_places: 15
+  };
+
+  let fetchCallCount = 0;
+  const fetchResponses = [
+    // 0: Initial fetch (deferred)
+    () => initialPromise,
+    // 1: Retry fetch (success with [registeredEvent])
+    async () => ({ ok: true, json: async () => [registeredEvent] }),
+    // 2: CSRF token fetch
+    async () => ({ ok: true, json: async () => ({ csrfToken: 'test-csrf-token-abc' }) }),
+    // 3: DELETE request (204 No Content)
+    async () => ({ ok: true, status: 204 }),
+    // 4: Refresh fetch after cancel (deferred)
+    () => refreshPromise
+  ];
+
+  const elements = {};
+
+  function createElementMock(tag) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      href: '',
+      appendChild(child) {
+        this.children.push(child);
+      },
+      addEventListener(event, cb) {
+        if (event === 'click') {
+          el._clickCb = cb;
+        }
+      }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return this._innerHTML || ''; },
+      set(val) {
+        this._innerHTML = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    Object.defineProperty(el, 'textContent', {
+      get() { return this._textContent || ''; },
+      set(val) {
+        this._textContent = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    return el;
+  }
+
+  const documentMock = {
+    getElementById(id) {
+      if (!elements[id]) {
+        elements[id] = createElementMock('div');
+      }
+      return elements[id];
+    },
+    createElement(tag) {
+      return createElementMock(tag);
+    }
+  };
+
+  const windowMock = {
+    location: { href: '' }
+  };
+
+  const sandbox = {
+    document: documentMock,
+    window: windowMock,
+    fetch: async (url, options) => {
+      fetchedUrls.push(url);
+      fetchOptions.push(options);
+      const respFn = fetchResponses[fetchCallCount];
+      fetchCallCount++;
+      return await respFn();
+    }
+  };
+
+  vm.createContext(sandbox);
+
+  // Run script
+  vm.runInContext(scriptCode, sandbox);
+
+  // Allow initial fetch call to initiate
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert initial request targeted /api/events?scope=mine
+  assert.strictEqual(fetchedUrls[0], '/api/events?scope=mine');
+
+  // Assert status/loading message is visible while pending
+  const registrationsStatus = documentMock.getElementById('registrations-status') || documentMock.getElementById('events-status');
+  assert.ok(registrationsStatus);
+  assert.strictEqual(registrationsStatus.style.display, 'block');
+  assert.ok(registrationsStatus.textContent.toLowerCase().includes('loading'));
+
+  // Resolve initial fetch with 500 error
+  resolveInitial({ ok: false, status: 500 });
+  await new Promise(resolve => setImmediate(resolve));
+
+  // After 500, assert visible message explains that registrations could not be loaded
+  const errorContainer = documentMock.getElementById('registrations-error-container') || documentMock.getElementById('error-container');
+  assert.ok(errorContainer);
+  assert.strictEqual(errorContainer.style.display, 'block');
+  const errorMsgP = errorContainer.children.find(c => c.textContent && (c.textContent.includes('Unable to load registrations') || c.textContent.toLowerCase().includes('failed') || c.textContent.toLowerCase().includes('could not be loaded')));
+  assert.ok(errorMsgP, 'Error message explaining registrations could not be loaded exists');
+
+  const retryBtn = errorContainer.children.find(c => c.tagName === 'BUTTON' && c.textContent === 'Retry');
+  assert.ok(retryBtn, 'Retry button exists');
+  assert.strictEqual(retryBtn.tagName, 'BUTTON');
+  assert.strictEqual(retryBtn.textContent, 'Retry');
+
+  // Click Retry
+  await retryBtn._clickCb();
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert second request targeted /api/events?scope=mine
+  assert.strictEqual(fetchedUrls[1], '/api/events?scope=mine');
+  assert.strictEqual(errorContainer.style.display, 'none');
+
+  const registrationsList = documentMock.getElementById('registrations-list') || documentMock.getElementById('events-list');
+  assert.strictEqual(registrationsList.children.length, 1);
+  const card = registrationsList.children[0];
+  const titleEl = card.children.find(c => c.tagName === 'H3');
+  assert.strictEqual(titleEl.textContent, 'My Special Event');
+
+  // Find Cancel button inside card
+  const cancelBtn = card.children.find(c => c.tagName === 'BUTTON' && c.textContent.toLowerCase().includes('cancel'));
+  assert.ok(cancelBtn, 'Cancel button exists on registration card');
+
+  // Trigger Cancel click without awaiting completion
+  const cancelPromise = cancelBtn._clickCb();
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert token request targeted /api/csrf-token
+  const csrfFetchIndex = fetchedUrls.indexOf('/api/csrf-token');
+  assert.ok(csrfFetchIndex !== -1, 'Fetched /api/csrf-token for cancellation');
+
+  // Assert DELETE request sent to /api/registrations/501 with CSRF header
+  const deleteUrl = '/api/registrations/501';
+  const deleteFetchIndex = fetchedUrls.indexOf(deleteUrl);
+  assert.ok(deleteFetchIndex !== -1, 'DELETE request sent to /api/registrations/:registrationId');
+  const deleteOpts = fetchOptions[deleteFetchIndex];
+  assert.strictEqual(deleteOpts.method, 'DELETE');
+  const clientToken = deleteOpts.headers['x-csrf-token'] || deleteOpts.headers['X-CSRF-Token'];
+  assert.strictEqual(clientToken, 'test-csrf-token-abc');
+
+  // While refresh fetch is pending (refreshPromise not resolved yet), assert confirmation is visible and explicitly says registration was cancelled
+  const confirmEl = documentMock.getElementById('registrations-status') || documentMock.getElementById('events-status') || documentMock.getElementById('confirmation');
+  assert.ok(confirmEl);
+  assert.strictEqual(confirmEl.style.display, 'block');
+  assert.strictEqual(confirmEl.textContent, 'Registration cancelled.');
+  assert.notStrictEqual(confirmEl.textContent, '');
+  assert.notStrictEqual(confirmEl.textContent, 'Loading...');
+
+  // Assert refresh fetch targeted /api/events?scope=mine
+  const scopeMineFetches = fetchedUrls.filter(u => u === '/api/events?scope=mine');
+  assert.strictEqual(scopeMineFetches.length, 3); // initial (0), retry (1), refresh (4)
+
+  // Resolve refresh with empty array
+  resolveRefresh({ ok: true, json: async () => [] });
+  await cancelPromise;
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert final empty state message explicitly says member has no registrations and includes link to /events
+  const emptyStatus = documentMock.getElementById('registrations-status') || documentMock.getElementById('events-status');
+  assert.strictEqual(emptyStatus.style.display, 'block');
+  assert.strictEqual(emptyStatus.textContent, 'You have no registrations.');
+  const linkEl = emptyStatus.children.find(c => c.tagName === 'A' && (c.href === '/events' || c.getAttribute('href') === '/events'));
+  assert.ok(linkEl, 'Link to /events exists in empty state');
+  assert.strictEqual(registrationsList.children.length, 0);
+});
+
+test('AC-22 UI: logout 401 redirect for /api/csrf-token and /api/auth/logout', async () => {
+  const htmlPath = path.join(__dirname, '../src/views/my-registrations.html');
+  const htmlContent = fs.readFileSync(htmlPath, 'utf8');
+  const scriptMatch = htmlContent.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const scriptCode = scriptMatch[1];
+
+  // Scenario 1: /api/csrf-token returns 401
+  {
+    const elements = {};
+    const fetchedUrls = [];
+    const documentMock = {
+      getElementById(id) {
+        if (!elements[id]) {
+          elements[id] = {
+            style: {},
+            children: [],
+            addEventListener(ev, cb) { if (ev === 'click') this._clickCb = cb; },
+            appendChild(c) { this.children.push(c); }
+          };
+        }
+        return elements[id];
+      },
+      createElement(tag) { return { tagName: tag.toUpperCase(), children: [], style: {} }; }
+    };
+    const windowMock = { location: { href: '' } };
+    const sandbox = {
+      document: documentMock,
+      window: windowMock,
+      fetch: async (url, options) => {
+        fetchedUrls.push(url);
+        if (url === '/api/events?scope=mine') return { ok: true, json: async () => [] };
+        if (url === '/api/csrf-token') return { status: 401 };
+        return { ok: true };
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(scriptCode, sandbox);
+    await new Promise(r => setImmediate(r));
+
+    fetchedUrls.length = 0; // reset to record requests after clicking Sign Out
+    const logoutBtn = documentMock.getElementById('logout-btn');
+    await logoutBtn._clickCb();
+
+    assert.deepStrictEqual(fetchedUrls, ['/api/csrf-token']);
+    assert.strictEqual(windowMock.location.href, '/login');
+  }
+
+  // Scenario 2: /api/auth/logout returns 401
+  {
+    const elements = {};
+    const fetchedUrls = [];
+    const fetchOptions = [];
+    const documentMock = {
+      getElementById(id) {
+        if (!elements[id]) {
+          elements[id] = {
+            style: {},
+            children: [],
+            addEventListener(ev, cb) { if (ev === 'click') this._clickCb = cb; },
+            appendChild(c) { this.children.push(c); }
+          };
+        }
+        return elements[id];
+      },
+      createElement(tag) { return { tagName: tag.toUpperCase(), children: [], style: {} }; }
+    };
+    const windowMock = { location: { href: '' } };
+    const sandbox = {
+      document: documentMock,
+      window: windowMock,
+      fetch: async (url, options) => {
+        fetchedUrls.push(url);
+        fetchOptions.push(options);
+        if (url === '/api/events?scope=mine') return { ok: true, json: async () => [] };
+        if (url === '/api/csrf-token') return { ok: true, json: async () => ({ csrfToken: 'my-csrf-token-xyz' }) };
+        if (url === '/api/auth/logout') return { status: 401 };
+        return { ok: true };
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(scriptCode, sandbox);
+    await new Promise(r => setImmediate(r));
+
+    fetchedUrls.length = 0;
+    fetchOptions.length = 0;
+    const logoutBtn = documentMock.getElementById('logout-btn');
+    await logoutBtn._clickCb();
+
+    assert.strictEqual(fetchedUrls[0], '/api/csrf-token');
+    assert.strictEqual(fetchedUrls[1], '/api/auth/logout');
+    assert.strictEqual(fetchOptions[1].method, 'POST');
+    assert.strictEqual(fetchOptions[1].headers['x-csrf-token'], 'my-csrf-token-xyz');
+    assert.strictEqual(windowMock.location.href, '/login');
+  }
+});

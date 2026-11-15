@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Registrations - ClubEvents</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <h1>ClubEvents</h1>
+    <div id="error-container" role="alert" style="color: red; margin-bottom: 0.5rem;"></div>
+    <button id="logout-btn">Sign Out</button>
+  </header>
+  <main class="container">
+    <h2>My Registrations</h2>
+    <div id="registrations-status" aria-live="polite">Loading registrations...</div>
+    <div id="registrations-error-container" role="alert" style="color: red; margin-bottom: 0.5rem; display: none;"></div>
+    <ul id="registrations-list" style="list-style: none; padding: 0;"></ul>
+  </main>
+  <script>
+    const logoutBtn = document.getElementById('logout-btn');
+    const errorContainer = document.getElementById('error-container');
+    const registrationsStatus = document.getElementById('registrations-status');
+    const registrationsErrorContainer = document.getElementById('registrations-error-container');
+    const registrationsList = document.getElementById('registrations-list');
+    let isSigningOut = false;
+
+    async function fetchRegistrations(isBackgroundRefresh = false) {
+      if (!isBackgroundRefresh) {
+        registrationsStatus.textContent = 'Loading registrations...';
+        registrationsStatus.style.display = 'block';
+      }
+      registrationsErrorContainer.textContent = '';
+      registrationsErrorContainer.style.display = 'none';
+      if (!isBackgroundRefresh) {
+        registrationsList.innerHTML = '';
+      }
+
+      try {
+        const res = await fetch('/api/events?scope=mine');
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('Failed to load registrations');
+        }
+        const registrations = await res.json();
+        if (!Array.isArray(registrations)) {
+          throw new Error('Invalid registrations response');
+        }
+
+        registrationsList.innerHTML = '';
+
+        if (registrations.length === 0) {
+          registrationsStatus.innerHTML = '';
+          registrationsStatus.textContent = 'You have no registrations.';
+          const link = document.createElement('a');
+          link.href = '/events';
+          link.textContent = 'Browse events';
+          link.style.display = 'block';
+          link.style.marginTop = '0.5rem';
+          registrationsStatus.appendChild(link);
+          registrationsStatus.style.display = 'block';
+          return;
+        }
+
+        registrationsStatus.style.display = 'none';
+
+        for (const reg of registrations) {
+          const li = document.createElement('li');
+          li.style.border = '1px solid #ccc';
+          li.style.padding = '1rem';
+          li.style.marginBottom = '1rem';
+          li.style.borderRadius = '4px';
+
+          const titleEl = document.createElement('h3');
+          titleEl.textContent = reg.title;
+          li.appendChild(titleEl);
+
+          const timeEl = document.createElement('p');
+          const dateObj = new Date(reg.start_time);
+          timeEl.textContent = 'Date: ' + (isNaN(dateObj) ? reg.start_time : dateObj.toLocaleString());
+          li.appendChild(timeEl);
+
+          const locEl = document.createElement('p');
+          locEl.textContent = 'Location: ' + reg.location;
+          li.appendChild(locEl);
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.textContent = 'Cancel Registration';
+          cancelBtn.addEventListener('click', async () => {
+            try {
+              cancelBtn.disabled = true;
+              const tokenRes = await fetch('/api/csrf-token');
+              if (tokenRes.status === 401) {
+                window.location.href = '/login';
+                return;
+              }
+              if (!tokenRes.ok) throw new Error('Failed to fetch security token');
+              const tokenData = await tokenRes.json();
+              const csrfToken = tokenData.csrfToken;
+              if (typeof csrfToken !== 'string' || csrfToken.trim() === '') {
+                throw new Error('Unable to fetch security token');
+              }
+
+              const delRes = await fetch('/api/registrations/' + reg.registration_id, {
+                method: 'DELETE',
+                headers: {
+                  'x-csrf-token': csrfToken
+                }
+              });
+
+              if (delRes.status === 401) {
+                window.location.href = '/login';
+                return;
+              }
+              if (!delRes.ok) {
+                throw new Error('Failed to cancel registration');
+              }
+
+              registrationsStatus.textContent = 'Registration cancelled.';
+              registrationsStatus.style.display = 'block';
+
+              await fetchRegistrations(true);
+            } catch (err) {
+              cancelBtn.disabled = false;
+              registrationsErrorContainer.textContent = err.message || 'Failed to cancel registration';
+              registrationsErrorContainer.style.display = 'block';
+            }
+          });
+          li.appendChild(cancelBtn);
+
+          registrationsList.appendChild(li);
+        }
+      } catch (err) {
+        registrationsList.innerHTML = '';
+        if (isBackgroundRefresh) {
+          registrationsStatus.textContent = 'Registration cancelled.';
+          registrationsStatus.style.display = 'block';
+
+          registrationsErrorContainer.textContent = '';
+          const msgP = document.createElement('p');
+          msgP.textContent = 'Unable to refresh registrations list.';
+          registrationsErrorContainer.appendChild(msgP);
+
+          const retryBtn = document.createElement('button');
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', () => fetchRegistrations(false));
+          registrationsErrorContainer.appendChild(retryBtn);
+
+          registrationsErrorContainer.style.display = 'block';
+        } else {
+          registrationsStatus.style.display = 'none';
+
+          registrationsErrorContainer.textContent = '';
+          const msgP = document.createElement('p');
+          msgP.textContent = 'Unable to load registrations. Please try again.';
+          registrationsErrorContainer.appendChild(msgP);
+
+          const retryBtn = document.createElement('button');
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', () => fetchRegistrations(false));
+          registrationsErrorContainer.appendChild(retryBtn);
+
+          registrationsErrorContainer.style.display = 'block';
+        }
+      }
+    }
+
+    fetchRegistrations(false);
+
+    logoutBtn.addEventListener('click', async () => {
+      if (isSigningOut) return;
+
+      errorContainer.textContent = '';
+      isSigningOut = true;
+      logoutBtn.disabled = true;
+      logoutBtn.textContent = 'Signing out…';
+
+      try {
+        const tokenRes = await fetch('/api/csrf-token');
+        if (tokenRes.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!tokenRes.ok) {
+          throw new Error('Unable to fetch security token');
+        }
+        const tokenData = await tokenRes.json();
+        const csrfToken = tokenData.csrfToken;
+        if (typeof csrfToken !== 'string' || csrfToken.trim() === '') {
+          throw new Error('Unable to fetch security token');
+        }
+
+        const res = await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: {
+            'x-csrf-token': csrfToken
+          }
+        });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('Logout failed');
+        }
+
+        window.location.href = '/login';
+      } catch (err) {
+        errorContainer.textContent = 'Unable to sign out. Please try again.';
+        isSigningOut = false;
+        logoutBtn.disabled = false;
+        logoutBtn.textContent = 'Sign Out';
+      }
+    });
+  </script>
+</body>
+</html>
