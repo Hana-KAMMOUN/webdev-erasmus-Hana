@@ -20,7 +20,7 @@ function extractCookie(res, name) {
   return null;
 }
 
-test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async () => {
+test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async (t) => {
   let testPool;
   let server;
 
@@ -161,6 +161,43 @@ test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async () => {
     });
     const eventsReg = await resReg.json();
     assert.strictEqual(eventsReg[0].available_places, 24);
+
+    // AC-17: a signed-in member registers through the API and uses one available place.
+    await t.test('AC-17: registering through the API creates a registration and uses one place', async () => {
+      const cookieHeader = `connect.sid=${sessionCookie}`;
+
+      // Get a CSRF token for the authenticated session.
+      const csrfRes = await fetch(`${baseUrl}/api/csrf-token`, {
+        headers: { Cookie: cookieHeader }
+      });
+      assert.strictEqual(csrfRes.status, 200);
+      const { csrfToken } = await csrfRes.json();
+      assert.ok(csrfToken, 'Expected a CSRF token for the signed-in member');
+
+      const signupRes = await fetch(`${baseUrl}/api/events/${ev2Id}/registrations`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'x-csrf-token': csrfToken
+        }
+      });
+      assert.strictEqual(signupRes.status, 201);
+
+      const saved = await testPool.query(
+        'SELECT user_id FROM registrations WHERE event_id = $1',
+        [ev2Id]
+      );
+      assert.deepStrictEqual(saved.rows, [{ user_id: userId }]);
+
+      const listRes = await fetch(`${baseUrl}/api/events`, {
+        headers: { Cookie: cookieHeader }
+      });
+      assert.strictEqual(listRes.status, 200);
+      const updatedEvents = await listRes.json();
+      const registeredEvent = updatedEvents.find(event => event.id === ev2Id);
+      assert.ok(registeredEvent, 'Expected the registered event in the upcoming list');
+      assert.strictEqual(registeredEvent.available_places, 19);
+    });
 
     // 4. Deleting one event directly from DB removes it from GET /api/events (AC-14)
     await testPool.query('DELETE FROM events WHERE id = $1', [ev2Id]);

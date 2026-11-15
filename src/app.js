@@ -4,7 +4,7 @@ const pgSession = require('connect-pg-simple')(session);
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { authenticateUser } = require('./services/auth');
-const { getUpcomingEvents } = require('./services/events');
+const { getUpcomingEvents, registerForEvent } = require('./services/events');
 
 function createApp(options = {}) {
   const {
@@ -53,6 +53,9 @@ function createApp(options = {}) {
       maxAge: 24 * 60 * 60 * 1000
     }
   }));
+
+  // Require authentication for event registration POST before CSRF protection
+  app.post('/api/events/:eventId/registrations', requireAuth);
 
   // CSRF protection middleware
   app.use((req, res, next) => {
@@ -142,6 +145,35 @@ function createApp(options = {}) {
       const events = await getUpcomingEvents(pool);
       res.json(events);
     } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/events/:eventId/registrations', async (req, res, next) => {
+    try {
+      const eventIdStr = req.params.eventId;
+      if (!/^\d+$/.test(eventIdStr)) {
+        return res.status(400).json({ error: 'Invalid event ID' });
+      }
+      const eventId = Number(eventIdStr);
+      if (eventId < 1 || eventId > 2147483647) {
+        return res.status(400).json({ error: 'Invalid event ID' });
+      }
+
+      const userId = req.session.userId;
+      const registration = await registerForEvent(pool, userId, eventId);
+      res.status(201).json(registration);
+    } catch (err) {
+      if (err.name === 'EventNotFoundError') {
+        return res.status(404).json({ error: err.message || 'Event not found' });
+      }
+      if (
+        err.name === 'EventFullError' ||
+        err.name === 'AlreadyRegisteredError' ||
+        err.name === 'RegistrationClosedError'
+      ) {
+        return res.status(409).json({ error: err.message });
+      }
       next(err);
     }
   });
