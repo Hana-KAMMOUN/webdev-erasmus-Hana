@@ -97,6 +97,11 @@ test('HTTP integration tests: authentication, sessions, CSRF, and protection', a
     assert.strictEqual(resRedirect.status, 302);
     assert.strictEqual(resRedirect.headers.get('location'), '/login');
 
+    // Unauthenticated /my-registrations redirects to /login
+    const resMyRegRedirect = await fetch(`${baseUrl}/my-registrations`, { redirect: 'manual' });
+    assert.strictEqual(resMyRegRedirect.status, 302);
+    assert.strictEqual(resMyRegRedirect.headers.get('location'), '/login');
+
     // 2. Protected static/view bypass tests (/events.html returns 404)
     const resHtmlBypass = await fetch(`${baseUrl}/events.html`);
     assert.strictEqual(resHtmlBypass.status, 404);
@@ -176,6 +181,18 @@ test('HTTP integration tests: authentication, sessions, CSRF, and protection', a
     const eventsHtml = await resEventsAuth.text();
     assert.ok(eventsHtml.includes('Upcoming Events'));
     assert.ok(eventsHtml.includes('Sign Out'));
+
+    // Authenticated GET /my-registrations returns 200 and My Registrations page content
+    const resMyRegAuth = await fetch(`${baseUrl}/my-registrations`, {
+      method: 'GET',
+      headers: {
+        'Cookie': `connect.sid=${cookieLogin}`
+      },
+      redirect: 'manual'
+    });
+    assert.strictEqual(resMyRegAuth.status, 200);
+    const myRegHtml = await resMyRegAuth.text();
+    assert.ok(myRegHtml.includes('My Registrations'));
 
     // Authenticated GET /api/events returns 200 and JSON array of events
     const resApiEvents = await fetch(`${baseUrl}/api/events`, {

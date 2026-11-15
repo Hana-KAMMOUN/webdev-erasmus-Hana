@@ -100,6 +100,12 @@ function createApp(options = {}) {
     });
   });
 
+  app.get('/my-registrations', requireAuth, (req, res, next) => {
+    res.sendFile(path.join(__dirname, 'views/my-registrations.html'), (err) => {
+      if (err) next(err);
+    });
+  });
+
   app.get('/api/csrf-token', (req, res) => {
     if (!req.session.csrfToken) {
       req.session.csrfToken = crypto.randomBytes(32).toString('hex');
