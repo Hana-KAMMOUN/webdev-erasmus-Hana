@@ -456,3 +456,161 @@ test('AC-22 UI: logout 401 redirect for /api/csrf-token and /api/auth/logout', a
     assert.strictEqual(windowMock.location.href, '/login');
   }
 });
+
+test('AC-17 UI: signup flow on /events (fetches CSRF token, sends POST, shows Registration confirmed, and refreshes places)', async () => {
+  const htmlPath = path.join(__dirname, '../src/views/events.html');
+  const htmlContent = fs.readFileSync(htmlPath, 'utf8');
+  const scriptMatch = htmlContent.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const scriptCode = scriptMatch[1];
+
+  const fetchedUrls = [];
+  const fetchOptions = [];
+
+  const eventInitial = {
+    id: 10,
+    title: 'Club Hackathon',
+    location: 'Auditorium',
+    start_time: new Date(Date.now() + 86400000).toISOString(),
+    available_places: 10
+  };
+
+  const eventRefreshed = {
+    id: 10,
+    title: 'Club Hackathon',
+    location: 'Auditorium',
+    start_time: new Date(Date.now() + 86400000).toISOString(),
+    available_places: 7
+  };
+
+  let fetchCallCount = 0;
+  const fetchResponses = [
+    // 0: Initial fetch events
+    async () => ({ ok: true, json: async () => [eventInitial] }),
+    // 1: CSRF token fetch
+    async () => ({ ok: true, json: async () => ({ csrfToken: 'test-csrf-token-xyz' }) }),
+    // 2: POST registration
+    async () => ({ ok: true, status: 201, json: async () => ({ success: true }) }),
+    // 3: Refresh fetch events
+    async () => ({ ok: true, json: async () => [eventRefreshed] })
+  ];
+
+  const elements = {};
+
+  function createElementMock(tag) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      appendChild(child) {
+        this.children.push(child);
+      },
+      addEventListener(event, cb) {
+        if (event === 'click') {
+          el._clickCb = cb;
+        }
+      }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return this._innerHTML || ''; },
+      set(val) {
+        this._innerHTML = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    Object.defineProperty(el, 'textContent', {
+      get() { return this._textContent || ''; },
+      set(val) {
+        this._textContent = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    return el;
+  }
+
+  const documentMock = {
+    getElementById(id) {
+      if (!elements[id]) {
+        elements[id] = createElementMock('div');
+      }
+      return elements[id];
+    },
+    createElement(tag) {
+      return createElementMock(tag);
+    }
+  };
+
+  const windowMock = {
+    location: { href: '' }
+  };
+
+  const sandbox = {
+    document: documentMock,
+    window: windowMock,
+    fetch: async (url, options) => {
+      fetchedUrls.push(url);
+      fetchOptions.push(options);
+      const respFn = fetchResponses[fetchCallCount];
+      fetchCallCount++;
+      return await respFn();
+    }
+  };
+
+  vm.createContext(sandbox);
+
+  // Run script
+  vm.runInContext(scriptCode, sandbox);
+
+  // Allow initial fetch to finish
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert initial request targeted /api/events
+  assert.strictEqual(fetchedUrls[0], '/api/events');
+
+  const eventsList = documentMock.getElementById('events-list');
+  assert.strictEqual(eventsList.children.length, 1);
+  const card = eventsList.children[0];
+
+  const placesP = card.children.find(c => c.textContent && c.textContent.includes('Available Places:'));
+  assert.ok(placesP);
+  assert.strictEqual(placesP.textContent, 'Available Places: 10');
+
+  // Find Sign up button
+  const signupBtn = card.children.find(c => c.tagName === 'BUTTON' && c.textContent.toLowerCase().includes('sign up'));
+  assert.ok(signupBtn, 'Sign up button exists on event card');
+
+  // Click Sign up
+  await signupBtn._clickCb();
+  await new Promise(resolve => setImmediate(resolve));
+
+  // Assert CSRF token requested
+  assert.strictEqual(fetchedUrls[1], '/api/csrf-token');
+
+  // Assert POST sent to /api/events/10/registrations with CSRF header
+  assert.strictEqual(fetchedUrls[2], '/api/events/10/registrations');
+  const postOpts = fetchOptions[2];
+  assert.strictEqual(postOpts.method, 'POST');
+  const clientToken = postOpts.headers['x-csrf-token'] || postOpts.headers['X-CSRF-Token'];
+  assert.strictEqual(clientToken, 'test-csrf-token-xyz');
+
+  // Assert confirmation message visible
+  const eventsStatus = documentMock.getElementById('events-status');
+  assert.ok(eventsStatus);
+  assert.strictEqual(eventsStatus.style.display, 'block');
+  assert.strictEqual(eventsStatus.textContent, 'Registration confirmed.');
+
+  // Assert refresh fetch targeted /api/events
+  assert.strictEqual(fetchedUrls[3], '/api/events');
+
+  // Assert refreshed card displays 7 available places
+  const refreshedCard = eventsList.children[0];
+  const refreshedPlacesP = refreshedCard.children.find(c => c.textContent && c.textContent.includes('Available Places:'));
+  assert.ok(refreshedPlacesP);
+  assert.strictEqual(refreshedPlacesP.textContent, 'Available Places: 7');
+});

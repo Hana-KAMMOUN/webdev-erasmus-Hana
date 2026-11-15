@@ -26,12 +26,16 @@
     const eventsList = document.getElementById('events-list');
     let isSigningOut = false;
 
-    async function fetchEvents() {
-      eventsStatus.textContent = 'Loading events...';
-      eventsStatus.style.display = 'block';
+    async function fetchEvents(isBackgroundRefresh = false, statusMessage = null) {
+      if (!isBackgroundRefresh) {
+        eventsStatus.textContent = 'Loading events...';
+        eventsStatus.style.display = 'block';
+      }
       eventsErrorContainer.textContent = '';
       eventsErrorContainer.style.display = 'none';
-      eventsList.innerHTML = '';
+      if (!isBackgroundRefresh) {
+        eventsList.innerHTML = '';
+      }
 
       try {
         const res = await fetch('/api/events');
@@ -65,11 +69,23 @@
           }
         }
 
-        eventsStatus.style.display = 'none';
+        eventsList.innerHTML = '';
+
+        if (statusMessage) {
+          eventsStatus.textContent = statusMessage;
+          eventsStatus.style.display = 'block';
+        } else {
+          eventsStatus.style.display = 'none';
+        }
 
         if (events.length === 0) {
-          eventsStatus.textContent = 'No upcoming events.';
-          eventsStatus.style.display = 'block';
+          if (statusMessage) {
+            eventsStatus.textContent = statusMessage + ' No upcoming events.';
+            eventsStatus.style.display = 'block';
+          } else {
+            eventsStatus.textContent = 'No upcoming events.';
+            eventsStatus.style.display = 'block';
+          }
           return;
         }
 
@@ -103,27 +119,96 @@
             li.appendChild(descEl);
           }
 
+          if (ev.available_places > 0) {
+            const signupBtn = document.createElement('button');
+            signupBtn.textContent = 'Sign up';
+            signupBtn.addEventListener('click', async () => {
+              try {
+                signupBtn.disabled = true;
+                eventsErrorContainer.textContent = '';
+                eventsErrorContainer.style.display = 'none';
+
+                const tokenRes = await fetch('/api/csrf-token');
+                if (tokenRes.status === 401) {
+                  window.location.href = '/login';
+                  return;
+                }
+                if (!tokenRes.ok) {
+                  throw new Error('Failed to fetch security token');
+                }
+                const tokenData = await tokenRes.json();
+                const csrfToken = tokenData.csrfToken;
+                if (typeof csrfToken !== 'string' || csrfToken.trim() === '') {
+                  throw new Error('Failed to fetch security token');
+                }
+
+                const regRes = await fetch('/api/events/' + ev.id + '/registrations', {
+                  method: 'POST',
+                  headers: {
+                    'x-csrf-token': csrfToken
+                  }
+                });
+
+                if (regRes.status === 401) {
+                  window.location.href = '/login';
+                  return;
+                }
+                if (regRes.status === 201) {
+                  eventsStatus.textContent = 'Registration confirmed.';
+                  eventsStatus.style.display = 'block';
+                  await fetchEvents(true, 'Registration confirmed.');
+                  return;
+                }
+
+                const errData = await regRes.json().catch(() => ({}));
+                throw new Error(errData.error || 'Failed to register for event');
+              } catch (err) {
+                signupBtn.disabled = false;
+                eventsErrorContainer.textContent = err.message || 'Failed to register for event';
+                eventsErrorContainer.style.display = 'block';
+              }
+            });
+            li.appendChild(signupBtn);
+          }
+
           eventsList.appendChild(li);
         }
       } catch (err) {
-        eventsStatus.style.display = 'none';
         eventsList.innerHTML = '';
+        if (isBackgroundRefresh) {
+          eventsStatus.textContent = 'Registration confirmed.';
+          eventsStatus.style.display = 'block';
 
-        eventsErrorContainer.textContent = '';
-        const msgP = document.createElement('p');
-        msgP.textContent = 'Unable to load events. Please try again.';
-        eventsErrorContainer.appendChild(msgP);
+          eventsErrorContainer.textContent = '';
+          const msgP = document.createElement('p');
+          msgP.textContent = 'Unable to refresh events list.';
+          eventsErrorContainer.appendChild(msgP);
 
-        const retryBtn = document.createElement('button');
-        retryBtn.textContent = 'Retry';
-        retryBtn.addEventListener('click', fetchEvents);
-        eventsErrorContainer.appendChild(retryBtn);
+          const retryBtn = document.createElement('button');
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', () => fetchEvents(false));
+          eventsErrorContainer.appendChild(retryBtn);
 
-        eventsErrorContainer.style.display = 'block';
+          eventsErrorContainer.style.display = 'block';
+        } else {
+          eventsStatus.style.display = 'none';
+
+          eventsErrorContainer.textContent = '';
+          const msgP = document.createElement('p');
+          msgP.textContent = 'Unable to load events. Please try again.';
+          eventsErrorContainer.appendChild(msgP);
+
+          const retryBtn = document.createElement('button');
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', () => fetchEvents(false));
+          eventsErrorContainer.appendChild(retryBtn);
+
+          eventsErrorContainer.style.display = 'block';
+        }
       }
     }
 
-    fetchEvents();
+    fetchEvents(false);
 
     logoutBtn.addEventListener('click', async () => {
       if (isSigningOut) return;
