@@ -46,6 +46,16 @@ async function loginMember(baseUrl, email, password) {
   return { sessionCookie, csrfToken: csrfData.csrfToken };
 }
 
+async function expireSession(testPool, sessionCookie) {
+  const unescaped = decodeURIComponent(sessionCookie);
+  const sid = unescaped.startsWith('s:') ? unescaped.slice(2).split('.')[0] : unescaped.split('.')[0];
+  const updateRes = await testPool.query(
+    'UPDATE session SET expire = NOW() - INTERVAL \'1 hour\' WHERE sid = $1',
+    [sid]
+  );
+  assert.strictEqual(updateRes.rowCount, 1);
+}
+
 test('Events integration tests: AC-1, AC-11, AC-12, AC-14', async (t) => {
   let testPool;
   let server;
@@ -1347,6 +1357,269 @@ test('AC-25 HTTP: repeating an owner cancellation returns 404', async () => {
     const regCount = parseInt(eventCheck.rows[0].reg_count, 10);
     assert.strictEqual(regCount, 0);
     assert.strictEqual(capacity - regCount, 1);
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});
+
+test('AC-21 HTTP security: POST /api/events/:eventId/registrations authentication and CSRF', async () => {
+  let testPool;
+  let server;
+  let userId, organizerId, clubId, eventId;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (eventId) {
+        await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]);
+        await testPool.query('DELETE FROM events WHERE id = $1', [eventId]);
+      }
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      if (userId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [userId]);
+      }
+      if (organizerId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [organizerId]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['member_post_sec@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_post_sec@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['Security POST Club', 'sec-post-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Security POST Event', 'Room A', 10, 'sec-post-event']
+    );
+    eventId = eventRes.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-post-sec',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    // Case 1: No session cookie and no CSRF token
+    const resNoAuth = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    assert.strictEqual(resNoAuth.status, 401);
+    assert.deepStrictEqual(await resNoAuth.json(), { error: 'Authentication required' });
+
+    // Case 2: Previously valid session cookie whose session has expired in the test session store
+    const memberForExpiry = await loginMember(baseUrl, 'member_post_sec@club.test', 'Password123!');
+    await expireSession(testPool, memberForExpiry.sessionCookie);
+
+    const resExpired = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${memberForExpiry.sessionCookie}`
+      }
+    });
+    assert.strictEqual(resExpired.status, 401);
+    assert.deepStrictEqual(await resExpired.json(), { error: 'Authentication required' });
+
+    // Case 3: Valid session with an invalid CSRF token
+    const memberValid = await loginMember(baseUrl, 'member_post_sec@club.test', 'Password123!');
+    const resInvalidCsrf = await fetch(`${baseUrl}/api/events/${eventId}/registrations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${memberValid.sessionCookie}`,
+        'x-csrf-token': 'invalid-csrf-token-123'
+      }
+    });
+    assert.strictEqual(resInvalidCsrf.status, 403);
+    assert.deepStrictEqual(await resInvalidCsrf.json(), { error: 'Invalid or missing CSRF token' });
+
+    // Verify that the POST event still has no registrations
+    const regCheck = await testPool.query(
+      'SELECT count(*) FROM registrations WHERE event_id = $1',
+      [eventId]
+    );
+    assert.strictEqual(Number(regCheck.rows[0].count), 0);
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});
+
+test('AC-21 HTTP security: DELETE /api/registrations/:registrationId authentication and CSRF', async () => {
+  let testPool;
+  let server;
+  let userId, organizerId, clubId, eventId, regId;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (eventId) {
+        await testPool.query('DELETE FROM registrations WHERE event_id = $1', [eventId]);
+        await testPool.query('DELETE FROM events WHERE id = $1', [eventId]);
+      }
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      if (userId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [userId]);
+      }
+      if (organizerId) {
+        await testPool.query('DELETE FROM users WHERE id = $1', [organizerId]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['member_del_sec@club.test', passwordHash, 'member']
+    );
+    userId = userRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_del_sec@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['Security DELETE Club', 'sec-del-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const eventRes = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Security DELETE Event', 'Room B', 10, 'sec-del-event']
+    );
+    eventId = eventRes.rows[0].id;
+
+    const regRes = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userId, eventId]
+    );
+    regId = regRes.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-del-sec',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    // Case 1: No session cookie and no CSRF token
+    const resNoAuth = await fetch(`${baseUrl}/api/registrations/${regId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    assert.strictEqual(resNoAuth.status, 401);
+    assert.deepStrictEqual(await resNoAuth.json(), { error: 'Authentication required' });
+
+    // Case 2: Previously valid session cookie whose session has expired in the test session store
+    const memberForExpiry = await loginMember(baseUrl, 'member_del_sec@club.test', 'Password123!');
+    await expireSession(testPool, memberForExpiry.sessionCookie);
+
+    const resExpired = await fetch(`${baseUrl}/api/registrations/${regId}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${memberForExpiry.sessionCookie}`
+      }
+    });
+    assert.strictEqual(resExpired.status, 401);
+    assert.deepStrictEqual(await resExpired.json(), { error: 'Authentication required' });
+
+    // Case 3: Valid session with an invalid CSRF token
+    const memberValid = await loginMember(baseUrl, 'member_del_sec@club.test', 'Password123!');
+    const resInvalidCsrf = await fetch(`${baseUrl}/api/registrations/${regId}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `connect.sid=${memberValid.sessionCookie}`,
+        'x-csrf-token': 'invalid-csrf-token-123'
+      }
+    });
+    assert.strictEqual(resInvalidCsrf.status, 403);
+    assert.deepStrictEqual(await resInvalidCsrf.json(), { error: 'Invalid or missing CSRF token' });
+
+    // Verify that the original DELETE registration still belongs to the member
+    const checkReg = await testPool.query(
+      'SELECT user_id FROM registrations WHERE id = $1',
+      [regId]
+    );
+    assert.strictEqual(checkReg.rows.length, 1);
+    assert.strictEqual(checkReg.rows[0].user_id, userId);
 
   } finally {
     try {
