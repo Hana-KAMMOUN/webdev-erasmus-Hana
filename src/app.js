@@ -143,7 +143,9 @@ function createApp(options = {}) {
 
   app.get('/api/events', requireAuth, async (req, res, next) => {
     try {
-      const events = await getUpcomingEvents(pool);
+      const scope = req.query.scope;
+      const userId = scope === 'mine' ? req.session.userId : null;
+      const events = await getUpcomingEvents(pool, userId);
       res.json(events);
     } catch (err) {
       next(err);

@@ -1976,3 +1976,142 @@ test('AC-24 HTTP: registering for a non-existent event returns 404', async () =>
     }
   }
 });
+
+test('AC-22 HTTP: scope=mine returns only the signed-in member\'s registrations', async () => {
+  let testPool;
+  let server;
+  let userAId, userBId, organizerId, clubId, event1Id, event2Id, reg1Id, reg2Id;
+
+  const cleanup = async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (testPool) {
+      if (reg1Id || reg2Id) {
+        await testPool.query('DELETE FROM registrations WHERE id = ANY($1::int[])', [[reg1Id, reg2Id].filter(Boolean)]);
+      }
+      if (event1Id || event2Id) {
+        await testPool.query('DELETE FROM events WHERE id = ANY($1::int[])', [[event1Id, event2Id].filter(Boolean)]);
+      }
+      if (clubId) {
+        await testPool.query('DELETE FROM clubs WHERE id = $1', [clubId]);
+      }
+      const userIds = [userAId, userBId, organizerId].filter(Boolean);
+      if (userIds.length > 0) {
+        await testPool.query('DELETE FROM users WHERE id = ANY($1::int[])', [userIds]);
+      }
+    }
+  };
+
+  try {
+    testPool = createTestPool();
+    const dbRes = await testPool.query('SELECT current_database()');
+    assert.strictEqual(dbRes.rows[0].current_database, 'clubevents_test');
+
+    await runMigrations(testPool);
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const userARes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['membera_ac22@club.test', passwordHash, 'member']
+    );
+    userAId = userARes.rows[0].id;
+
+    const userBRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['memberb_ac22@club.test', passwordHash, 'member']
+    );
+    userBId = userBRes.rows[0].id;
+
+    const orgRes = await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+      ['org_ac22@club.test', passwordHash, 'organizer']
+    );
+    organizerId = orgRes.rows[0].id;
+
+    const clubRes = await testPool.query(
+      'INSERT INTO clubs (name, seed_key) VALUES ($1, $2) RETURNING id',
+      ['AC22 Club', 'ac22-club']
+    );
+    clubId = clubRes.rows[0].id;
+
+    const event1Res = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Event A', 'Room A', 10, 'ac22-event-1']
+    );
+    event1Id = event1Res.rows[0].id;
+
+    const event2Res = await testPool.query(
+      `INSERT INTO events (club_id, organizer_id, title, start_time, location, capacity, seed_key)
+       VALUES ($1, $2, $3, NOW() + INTERVAL '2 days', $4, $5, $6) RETURNING id`,
+      [clubId, organizerId, 'Event B', 'Room B', 10, 'ac22-event-2']
+    );
+    event2Id = event2Res.rows[0].id;
+
+    const reg1Res = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userAId, event1Id]
+    );
+    reg1Id = reg1Res.rows[0].id;
+
+    const reg2Res = await testPool.query(
+      'INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id',
+      [userBId, event2Id]
+    );
+    reg2Id = reg2Res.rows[0].id;
+
+    const app = createApp({
+      pool: testPool,
+      secret: 'test-session-secret-ac22',
+      secureCookies: false,
+      trustProxy: false
+    });
+
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, resolve);
+    });
+
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const memberA = await loginMember(baseUrl, 'membera_ac22@club.test', 'Password123!');
+    const memberB = await loginMember(baseUrl, 'memberb_ac22@club.test', 'Password123!');
+
+    // Call GET /api/events?scope=mine as A
+    const resA = await fetch(`${baseUrl}/api/events?scope=mine`, {
+      headers: { 'Cookie': `connect.sid=${memberA.sessionCookie}` }
+    });
+    assert.strictEqual(resA.status, 200);
+    const dataA = await resA.json();
+    assert.strictEqual(dataA.length, 1);
+    assert.strictEqual(dataA[0].id, event1Id);
+    assert.strictEqual(dataA[0].registration_id, reg1Id);
+
+    // Call GET /api/events?scope=mine as B
+    const resB = await fetch(`${baseUrl}/api/events?scope=mine`, {
+      headers: { 'Cookie': `connect.sid=${memberB.sessionCookie}` }
+    });
+    assert.strictEqual(resB.status, 200);
+    const dataB = await resB.json();
+    assert.strictEqual(dataB.length, 1);
+    assert.strictEqual(dataB[0].id, event2Id);
+    assert.strictEqual(dataB[0].registration_id, reg2Id);
+
+    // Call GET /api/events?scope=mine without a cookie -> 401
+    const resNoAuth = await fetch(`${baseUrl}/api/events?scope=mine`);
+    assert.strictEqual(resNoAuth.status, 401);
+    assert.deepStrictEqual(await resNoAuth.json(), { error: 'Authentication required' });
+
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (testPool) {
+        await testPool.end();
+      }
+    }
+  }
+});

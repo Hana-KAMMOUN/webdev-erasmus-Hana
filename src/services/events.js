@@ -1,7 +1,10 @@
-const { getUpcomingEvents: getEventsFromDb, lockEventForUpdate, countEventRegistrations } = require('../data/events');
+const { getUpcomingEvents: getEventsFromDb, getUpcomingEventsForUser, lockEventForUpdate, countEventRegistrations } = require('../data/events');
 const { insertRegistration, deleteRegistration } = require('../data/registrations');
 
-async function getUpcomingEvents(pool) {
+async function getUpcomingEvents(pool, userId = null) {
+  if (userId !== null && userId !== undefined) {
+    return await getUpcomingEventsForUser(pool, userId);
+  }
   return await getEventsFromDb(pool);
 }
 

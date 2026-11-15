@@ -18,6 +18,28 @@ async function getUpcomingEvents(pool) {
   return result.rows;
 }
 
+async function getUpcomingEventsForUser(pool, userId) {
+  const query = `
+    SELECT
+      e.id,
+      e.title,
+      e.description,
+      e.start_time,
+      e.location,
+      e.capacity,
+      (e.capacity - COUNT(r_all.id))::int AS available_places,
+      r.id AS registration_id
+    FROM events e
+    JOIN registrations r ON r.event_id = e.id AND r.user_id = $1
+    LEFT JOIN registrations r_all ON r_all.event_id = e.id
+    WHERE e.start_time > NOW()
+    GROUP BY e.id, r.id
+    ORDER BY e.start_time ASC, e.id ASC
+  `;
+  const result = await pool.query(query, [userId]);
+  return result.rows;
+}
+
 async function lockEventForUpdate(db, eventId) {
   const query = `
     SELECT id, capacity, start_time
@@ -41,6 +63,7 @@ async function countEventRegistrations(db, eventId) {
 
 module.exports = {
   getUpcomingEvents,
+  getUpcomingEventsForUser,
   lockEventForUpdate,
   countEventRegistrations
 };
