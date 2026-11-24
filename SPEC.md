@@ -143,18 +143,65 @@ The detailed UI checklist is maintained in docs/UI.md.
 
 - [AC-16] While events load, the user sees "Loading events...". If no upcoming events exist, the user sees "No upcoming events." If loading fails or the response is invalid, the user sees a visible error with a Retry button ("Unable to load events. Please try again." with retry action), and an expired session (401) redirects to /login. Successful loading displays the events.
 
+### Slice 2: event registration and cancellation
+
+- [AC-17] A signed-in member selects “Sign up” for an upcoming event with a free place. The API returns 201, the page shows “Registration confirmed”, exactly one registration links that member to that event, and the number of available places decreases by one.
+
+- [AC-18] When two different signed-in members request the last place in the same event at the same time, exactly one request returns 201. The other returns 409 with “This event is full”. Only one new registration is stored and the number of available places is zero.
+
+- [AC-19] A member who is already registered tries to sign up again for the same upcoming event while it still has free places. The API returns 409 with “You are already registered”. Exactly one registration remains for that member and event, and the number of available places stays the same.
+
+- [AC-20] A signed-in member cancels their own registration for an upcoming event. The API returns 204, the page shows “Registration cancelled”, the registration is removed, and one place becomes available again.
+
+- [AC-21] A visitor with no valid application session, including an expired session, who tries to sign up or cancel receives HTTP 401 with `{"error":"Authentication required"}` before CSRF validation. The page redirects to `/login`. A signed-in user with a missing or invalid CSRF token receives 403. With a valid session and CSRF token, a user trying to cancel another member's registration also receives 403. Every refused request leaves registrations and available places unchanged.
+
+- [AC-22] A signed-in member opens “My registrations”. While the list loads, the page shows a loading message. If the member has no registrations, it shows an empty message and a link to upcoming events. If the request fails, it shows a readable error and a Retry action. When loading succeeds, the page shows only that member’s registrations.
+
+- [AC-23] A signed-in member tries to sign up for an event whose start time is at or before the current database time, even though places are still available. The API returns 409 with "Registration is closed because this event has already started." No registration is created and the number of available places stays unchanged.
+
+- [AC-24] A signed-in member tries to sign up using a valid event ID that does not exist. The API returns 404 with `{"error":"Event not found"}` and the page shows "Event not found". No registration is created.
+
+- [AC-25] A signed-in member tries to cancel a registration that does not exist. The API returns 404 with `{"error":"Registration not found"}`. If the member cancels their own registration twice, the first request returns 204 and frees one place; the second returns 404 and leaves the number of available places unchanged.
+
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
-| Criterion | Test |
+| Criterion | Test / Evidence |
 | --- | --- |
-| AC-1 |  |
+| AC-1 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
+| AC-2 | `test/events.test.js` (`AC-2, AC-17: the service successfully registers a member for an available future event`) |
+| AC-3 | `test/events.test.js` (`AC-3: the service refuses a second member when a future event is full`) |
+| AC-4 | `test/events.test.js` (`AC-4, AC-19: the service refuses duplicate registration when a member is already registered`) |
+| AC-5 | `test/events.test.js` (`AC-5, AC-20: cancelling your own registration releases exactly one place`) |
+| AC-6 | Planned / Unverified (Organizer event creation & authorization; not implemented in this slice) |
+| AC-7 | Planned / Unverified (Organizer event editing & attendee list viewing; not implemented in this slice) |
+| AC-8 | Planned / Unverified (Google sign-in and account linking; not implemented in this slice) |
+| AC-9 | Planned / Unverified (AI event text suggestion feature; not implemented in this slice) |
+| AC-10 | Planned / Unverified (ClubEvents MCP tools; not implemented in this slice) |
+| AC-11 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) and `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection`) |
+| AC-12 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
+| AC-13 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection` - invalid login assertions) & Manual browser evidence |
+| AC-14 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
+| AC-15 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection` - session persistence, logout, and redirection assertions) & Manual browser evidence |
+| AC-16 | `test/events-frontend.test.js` (`AC-16 frontend integration and error recovery test`) |
+| AC-17 | `test/events.test.js` (`AC-17: registering through the API creates a registration and uses one place`) & `test/events-frontend.test.js` (`AC-17 UI: signup flow on /events (fetches CSRF token, sends POST, shows Registration confirmed, and refreshes places)`) |
+| AC-18 | `test/events.test.js` (`AC-18: two members compete for the last available place`) |
+| AC-19 | `test/events.test.js` (`AC-4, AC-19: the service refuses duplicate registration when a member is already registered`) & `test/events.test.js` (`AC-19 HTTP: duplicate registration for the same member returns 409`) |
+| AC-20 | `test/events.test.js` (`AC-20: cancelling your own registration releases the place and returns 204`) |
+| AC-21 | `test/events.test.js` (`AC-21: a member cannot cancel another member's registration`, `AC-21 HTTP: a member cannot cancel another member's registration`, `AC-21 HTTP security: POST /api/events/:eventId/registrations authentication and CSRF`, `AC-21 HTTP security: DELETE /api/registrations/:registrationId authentication and CSRF`) |
+| AC-22 | `test/events-frontend.test.js` (`AC-22 UI: my-registrations loading, error retry, cancellation with distinct IDs, and empty state with link`) & `test/events.test.js` (`AC-22 HTTP: scope=mine returns only the signed-in member's registrations`) |
+| AC-23 | `test/events.test.js` (`AC-23: the service refuses registration when an event has already started`) & `test/events.test.js` (`AC-23 HTTP: registering for an event that has already started returns 409`) |
+| AC-24 | `test/events.test.js` (`AC-24 HTTP: registering for a non-existent event returns 404`) - verifies HTTP 404 response; frontend error-message display remains unverified |
+| AC-25 | `test/events.test.js` (`AC-25: cancelling the same registration twice releases only one place`, `AC-25 HTTP: repeating an owner cancellation returns 404`) & `test/unit.test.js` (`AC-25: cancellation reports a registration removed between lookup and delete`) |
 
 ## Spec vs result
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
-- Implemented slice: local sign-in/sign-out, PostgreSQL-backed sessions, protected upcoming-events page, and an authenticated API returning future events in chronological order with available places.
-- Verified results: automated test suite passed (11 tests passed, 0 failed), service layer coverage reached 100% for lines, branches, and functions, overall line coverage reached 81.14%, and the existing MCP check passed 12/12.
+- Implemented slice: local sign-in/sign-out, PostgreSQL-backed sessions, protected upcoming-events page, authenticated API returning future events in chronological order with available places, event registration, owner cancellation, and the protected My Registrations page.
+- Historical TP2 results: automated test suite passed (11 tests passed, 0 failed), service layer coverage reached 100% for lines, branches, and functions, overall line coverage reached 81.14%, and the existing MCP check passed 12/12.
+- Latest verified TP3 results: Before the navigation-link changes, the automated suite passed with 34 tests and 0 failures. Service coverage reached 100% for lines, branches, and functions, and overall line coverage reached 86.18%. After adding the navigation links, all 4 frontend tests passed.
+- Navigation: Header navigation links were added between `/events` and `/my-registrations`.
 - Criteria: The automated tests and recorded browser checks together provide evidence for AC-1 and AC-11 through AC-16. User-confirmed browser checks cover valid/invalid login, protected access, session persistence, logout, event display and ordering, the empty state, event deletion followed by exact restoration, loading state ("Loading events..."), offline error with Retry button, and successful recovery on Retry.
+- Manual Slice 2 browser check (2026-11-24): Using Future Demo Event (ID 4), the user verified signup confirmation, the event appearing in My Registrations, its disappearance after cancellation, the empty state with a Browse events link, and the restored count on returning to Upcoming Events. Event capacity remained 30, while available places changed 30 → 29 → 30. This temporary event was created because the original demonstration events had passed. Cleanup remains pending.
 - Automated AC-16 check: With simulated API responses, a valid event followed by `start_time: true` shows an error and zero cards. Retry restores the valid list, an empty response clears it, and a 401 redirects to `/login`.
 - Agent corrections: initial proposals needed corrections for protected HTML routing, safe error responses, CSRF/session handling in tests, cookie extraction, sequential execution of tests sharing a database, and reversible manual-check scripts. The initial MCP launch command also required correction.
 - Specification clarification: AC-16 was clarified to distinguish an empty array from a failed or invalid API response, require a visible error with a Retry button, and redirect to /login when the session has expired (401).
-- Remaining project scope: registration actions, organizer features, Google sign-in/account linking, the model feature, and the planned ClubEvents MCP tools are not implemented in this slice and remain planned for later development.
+- Remaining project scope: organizer features, Google sign-in/account linking, the model feature, and the planned ClubEvents MCP tools remain planned for later development. Registration and cancellation are now implemented.

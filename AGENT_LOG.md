@@ -61,3 +61,74 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Checkpoints: Final Codespace results: 11 tests passed, 100% service coverage, 81.14% overall line coverage, and 32/32 Exercise 2 checks.
 - Went wrong: None encountered during final execution.
 - Changed by hand: User entered the two usage rows by hand.
+
+## 2026-11-13 · TP3 Slice 2: event registration and cancellation
+
+Goal: A signed-in member can register for an upcoming event with free places and cancel their own registration. Two members competing for the last place cannot both obtain it.
+
+Autonomy: Gemini works on one approved step at a time. I decide what the failure tests must prove, run the checks, read the full diff, and make each commit myself.
+
+1. **Migration — prevent late registrations (AC-23).** File: `migrations/002_prevent_late_registrations.sql`. Add a PostgreSQL `BEFORE INSERT` trigger on `registrations` that rejects a new registration when the event has already started. On a fresh disposable test database, I will verify the database name and run migrations 001 and 002 with an explicit test pool. I will check that a registration for a future event succeeds, that an attempt for an already-started event adds no row, and that a second migration run applies nothing. I will review the SQL and commit this step.
+
+2. **Service — enforce the registration rules.** Files: `src/data/registrations.js`, `src/services/events.js`, and `test/events.test.js`. The data layer owns the SQL. The service decides whether registration or cancellation is allowed, including whether the caller owns the registration. For sign-up, use one PostgreSQL client and one READ COMMITTED transaction: lock the event row with `SELECT ... FOR UPDATE`, then count registrations in a separate query before inserting. Commit on success, roll back on failure, and release the client. I will first write a direct service test for a full future event (AC-3). When another member tries to register, the service must raise the event-full error and leave the registration count unchanged. I will run the test before adding the capacity check, observe the failure, then implement the rule and run it again.
+
+3. **API — expose the feature and prove the last-place rule.** Files: `src/app.js`, `src/data/registrations.js`, `src/services/events.js`, and `test/events.test.js`. `POST /api/events/:eventId/registrations` returns 201 on success, 404 for a missing event, and 409 for a full event, duplicate registration, or event already started. `DELETE /api/registrations/:registrationId` returns 204 on success, 404 for a missing registration, and 403 for another user's registration. Both writes require a valid session before CSRF validation: missing or expired session → 401 JSON; valid session with missing or invalid CSRF token → 403. The caller ID comes from the session. Extend the existing `GET /api/events` with `?scope=mine`: return only the caller's registrations, including `registration_id`. Preserve the default upcoming-events response. For AC-18, send two concurrent HTTP requests for the last place using separate users, cookies and CSRF tokens. Expect one 201 and one 409 with “This event is full”. Check in PostgreSQL that the winner owns the only new registration and zero places remain. I will review the API diff and test results, then commit.
+
+4. **Authorization — prove ownership and session boundaries.** Files: `test/auth.test.js` and `test/events.test.js`. Using real HTTP requests, verify that user B with a valid CSRF token receives 403 when cancelling user A's registration. A missing or expired session receives 401 JSON, and a signed-in write with an invalid CSRF token receives 403. Verify that the refused requests preserve registrations and available places, and that `?scope=mine` does not return the other user's registrations. I will run these tests, inspect their assertions, and commit.
+
+5. **UI — sign up and manage my registrations.** Files: `src/views/events.html`, `src/views/my-registrations.html`, `src/app.js`, and frontend tests. Add “Sign up” to `/events` and a link to the protected `/my-registrations` page. Show “Registration confirmed” after a 201 and refresh places from the server. On the registrations page, show loading, an empty state linking to `/events`, a readable error with Retry, and the user's list with Cancel. After a 204, show “Registration cancelled” and refresh the list. A 401 sends the browser to `/login`. I will run the frontend tests, verify the states in the browser, read the diff, and commit.
+
+**Traceability:** Name the AC IDs in the tests that actually prove them. Cover sign-up (AC-2, AC-17), capacity and concurrency (AC-3, AC-18), duplicates (AC-4, AC-19), cancellation and ownership (AC-5, AC-20, AC-21), the registrations screen (AC-22), started events (AC-23), missing events (AC-24), and missing or already-cancelled registrations (AC-25). Fill the test column in `SPEC.md` as each test is implemented.
+
+**Changed in review:** I chose cancellation by registration ID so I can demonstrate that user B cannot cancel user A's registration. I kept two new API endpoints by extending the existing events endpoint for the personal list. I moved ownership checks into the service, required authentication before CSRF on protected writes, and corrected the migration verification to use an explicit test pool. The normal `npm run db:migrate` command targets the development configuration.
+
+**Migration decision**: Migration 002 will enforce AC-23 at the database level. A PostgreSQL trigger will reject a new registration when the event has already started. Migration 001 already prevents duplicate registrations. The service transaction will protect the last available place.
+
+- AC-3 red test: With a future event of capacity 1 already occupied by member A, the service accepted member B. The unchanged direct service test failed with “Missing expected rejection” before the capacity check was implemented.
+
+- AC-3 green test: I reran the unchanged service test after adding the capacity check. It passed: member B received `EventFullError`, and member A remained the only registered user (1 test passed, 0 failed).
+
+- AC-4 / AC-19 red test: With one place still available, a second registration by the same member was rejected by PostgreSQL. The service test failed because it received the raw `unique_user_event` constraint error instead of `AlreadyRegisteredError`.
+
+- AC-4 / AC-19 green test: The same test passed after the service translated the duplicate registration error into `AlreadyRegisteredError`. Exactly one registration remained and one place was still available. Full suite: 13 tests passed, 0 failed.
+
+- AC-23 red test: PostgreSQL rejected registration for an event that had already started. The service returned the expected message, but the test failed because it received a PostgreSQL error instead of `RegistrationClosedError`.
+
+- AC-23 green test: The service returned `RegistrationClosedError` with the expected message. The test confirmed zero registrations and one available place. All 14 tests passed. Service coverage was 89.57% for lines and 82.76% for branches.
+
+- Registration service verification: AC-2/AC-17 confirmed that a successful registration used the last available place. AC-23 confirmed that a started event rejected registration and kept its place available. After moving the return statement after the finally block, all 16 tests passed, service coverage reached 100% for lines, branches, and functions, and overall line coverage reached 84.66%.
+
+- AC-5 / AC-20 red test: The cancellation test reached the service call and failed with `TypeError: cancelRegistration is not a function`. The database assertions were not reached.
+
+- AC-5 / AC-20 green test: Member A cancelled their own registration. Member B’s original registration remained in the database, and exactly one place became available. The full suite passed: 17 tests, 0 failures.
+
+- AC-21 / AC-25 red tests: Both cancellation attempts returned `RegistrationNotFoundError` with the message `Registration not found or not owned by user`. AC-21 failed on the error type for a non-owner. AC-25 failed on the exact message after a second cancellation.
+
+- AC-21 / AC-25 green tests: Cancelling another member’s registration was refused and their place remained occupied. A second cancellation returned `Registration not found` and left exactly one place available. I manually added a Codex-assisted unit test for a registration disappearing between lookup and deletion. All 20 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 86.07%.
+
+- AC-17 HTTP red test: A signed-in member sent POST /api/events/:eventId/registrations with a CSRF token. The response was 404 instead of the expected 201. The test stopped before checking the saved registration and available places.
+
+- AC-17 HTTP green test: The same authenticated POST returned 201. PostgreSQL contained exactly one registration for the signed-in member, and GET /api/events showed 19 available places instead of 20. All 21 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 84.35%.
+
+- AC-18 HTTP test passed: Two members with distinct sessions and CSRF tokens concurrently requested the last place. One received 201 and the other received 409 with `{"error":"This event is full"}`. PostgreSQL contained exactly one registration for the successful member, and the API reported zero available places. Full suite: 22 tests passed, 0 failed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 85.39%.
+
+- AC-20 HTTP red test: AC-17 created the member’s registration successfully. The authenticated DELETE returned 404 instead of 204. The test stopped before checking the empty response body, deletion in PostgreSQL, and the restored place.
+
+- AC-20 HTTP green test: The owner's DELETE returned 204 with an empty response body. The registration was removed from PostgreSQL, and GET /api/events showed 20 available places again, up from 19. All 23 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 84.22%.
+
+- AC-21 and AC-25 HTTP checks passed: A signed-in non-owner with a valid CSRF token received 403, and the owner's registration remained in place. Repeating a successful owner cancellation returned 404 with `{"error":"Registration not found"}` and left exactly one place available. AC-18 also passed with the shared login helper. All 25 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 85.08%.
+
+- AC-21 session and CSRF checks passed on both registration routes. Missing and expired sessions returned 401. A valid session with an invalid CSRF token returned 403. Database checks confirmed that the rejected POST created no registration and the rejected DELETE preserved the owner’s registration. All 27 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 85.08%.
+
+- AC-19, AC-23, and AC-24 HTTP checks passed. A duplicate signup returned 409 and left one registration and one free place. Signup for a started event returned 409 and created no registration. Signup for a missing event returned 404 with `{"error":"Event not found"}`. All 30 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 85.51%.
+
+- AC-22 HTTP red test: Member A had one registration, but GET /api/events?scope=mine returned 200 with three events. The test stopped at the list-length assertion.
+
+- AC-22 HTTP green test: GET /api/events?scope=mine returned exactly one event for each of two signed-in members, with the correct event ID and registration ID for each. A request without a session returned 401. All 31 tests passed. Service coverage reached 100% for lines, branches, and functions. Overall line coverage reached 86.07%.
+
+## 2026-11-24 · Navigation links and manual browser verification for Slice 2 registration and cancellation
+- Goal: Add navigation links between `/events` and `/my-registrations`, and perform manual browser verification of registration and cancellation using a temporary future demo event.
+- Delegated: Added navigation headers to `src/views/events.html` and `src/views/my-registrations.html`, verified 4 frontend tests passed. Created temporary future demo event (`Future Demo Event`, ID 4, capacity 30) because original seeded events had passed. Verified manual browser steps on 2026-11-24: event capacity remained 30, available places changed 30 → 29 → 30, observed "Registration confirmed.", event appearing in My Registrations, disappearance after cancellation, empty state with "Browse events" link, and restored count on returning to Upcoming Events (cleanup still pending).
+- Checkpoints: Automated tests: 34 tests passed, 0 failed, service coverage 100% for lines, branches, and functions, overall line coverage 86.18%, and 4 frontend tests passed. User-confirmed browser check completed successfully.
+- Went wrong: Seeded demonstration events had passed relative to database time; resolved by creating a temporary future demo event.
+- Changed by hand: None
