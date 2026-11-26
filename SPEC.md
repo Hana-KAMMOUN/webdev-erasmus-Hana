@@ -177,11 +177,11 @@ The detailed UI checklist is maintained in docs/UI.md.
 | AC-8 | Planned / Unverified (Google sign-in and account linking; not implemented in this slice) |
 | AC-9 | Planned / Unverified (AI event text suggestion feature; not implemented in this slice) |
 | AC-10 | Planned / Unverified (ClubEvents MCP tools; not implemented in this slice) |
-| AC-11 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) and `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection`) |
+| AC-11 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) and `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)`) |
 | AC-12 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
-| AC-13 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection` - invalid login assertions) & Manual browser evidence |
+| AC-13 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)` - invalid login assertions) & Manual browser evidence |
 | AC-14 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
-| AC-15 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection` - session persistence, logout, and redirection assertions) & Manual browser evidence |
+| AC-15 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)` - session persistence, logout, and redirection assertions) & Manual browser evidence |
 | AC-16 | `test/events-frontend.test.js` (`AC-16 frontend integration and error recovery test`) |
 | AC-17 | `test/events.test.js` (`AC-17: registering through the API creates a registration and uses one place`) & `test/events-frontend.test.js` (`AC-17 UI: signup flow on /events (fetches CSRF token, sends POST, shows Registration confirmed, and refreshes places)`) |
 | AC-18 | `test/events.test.js` (`AC-18: two members compete for the last available place`) |

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const bcrypt = require('bcrypt');
+const { randomUUID } = require('node:crypto');
 const { createTestPool } = require('../src/data/db');
 const { runMigrations } = require('../src/data/migrate');
 const { createApp } = require('../src/app');
@@ -33,9 +34,10 @@ function extractRawSetCookie(res, name) {
   return null;
 }
 
-test('HTTP integration tests: authentication, sessions, CSRF, and protection', async () => {
+test('HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)', async () => {
   let testPool;
   let server;
+  let testEmail;
 
   const cleanup = async () => {
     try {
@@ -43,8 +45,14 @@ test('HTTP integration tests: authentication, sessions, CSRF, and protection', a
         await new Promise((resolve) => server.close(resolve));
       }
     } finally {
-      if (testPool) {
-        await testPool.end();
+      try {
+        if (testPool && testEmail) {
+          await testPool.query('DELETE FROM users WHERE email = $1', [testEmail]);
+        }
+      } finally {
+        if (testPool) {
+          await testPool.end();
+        }
       }
     }
   };
@@ -58,23 +66,15 @@ test('HTTP integration tests: authentication, sessions, CSRF, and protection', a
 
     await runMigrations(testPool);
 
-    // Upsert test user
-    const testEmail = 'test@club.test';
+    // Create test user
+    testEmail = `test-${randomUUID()}@club.test`;
     const testPassword = 'TestPassword123!';
     const passwordHash = await bcrypt.hash(testPassword, 10);
 
-    const userRes = await testPool.query('SELECT id FROM users WHERE email = $1', [testEmail]);
-    if (userRes.rows.length === 0) {
-      await testPool.query(
-        'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3)',
-        [testEmail, passwordHash, 'member']
-      );
-    } else {
-      await testPool.query(
-        'UPDATE users SET password_hash = $1 WHERE email = $2',
-        [passwordHash, testEmail]
-      );
-    }
+    await testPool.query(
+      'INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3)',
+      [testEmail, passwordHash, 'member']
+    );
 
     const app = createApp({
       pool: testPool,

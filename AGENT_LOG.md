@@ -139,3 +139,10 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 - Checkpoints: Full test suite: 35 tests passed, 0 failed. Service coverage 100% (lines, branches, functions), overall line coverage 86.18%.
 - Went wrong: None.
 - Changed by hand: None.
+
+## 2026-11-26 · Authentication test isolation, cleanup hardening, and traceability update
+- Goal: Fix duplicate-email test failures in `test/auth.test.js`, harden test cleanup, trace AC-13 and AC-15, and verify test suite robustness.
+- Delegated: Investigated `users_email_key` duplicate-email failure. Implemented unique test user email per execution using `crypto.randomUUID()` and robust nested `try/finally` cleanup (closing server -> deleting unique test user -> ending test pool). Renamed the integration test in `test/auth.test.js` to expose AC-13 and AC-15 and updated references in `SPEC.md`.
+- Checkpoints: Verified five consecutive successful sequential runs of `test/auth.test.js` and a successful 35-test suite run (`npm test`). Noted that one earlier valid-login request returned 401 whose exact cause remains unconfirmed (timing or concurrency are considered hypotheses only).
+- Went wrong: Initial test run encountered a unique constraint violation (`users_email_key`) due to hardcoded test emails; resolved via `crypto.randomUUID()` and targeted user deletion in cleanup.
+- Changed by hand: None.
