@@ -132,3 +132,10 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 - Checkpoints: Automated tests: 34 tests passed, 0 failed, service coverage 100% for lines, branches, and functions, overall line coverage 86.18%, and 4 frontend tests passed. User-confirmed browser check completed successfully.
 - Went wrong: Seeded demonstration events had passed relative to database time; resolved by creating a temporary future demo event.
 - Changed by hand: None
+
+## 2026-11-24 · AC-24 frontend regression test addition
+- Goal: Add a focused frontend regression test for AC-24 in `test/events-frontend.test.js`.
+- Delegated: Added the AC-24 UI test (`AC-24 UI: signup for non-existent event shows Event not found error, no success confirmation, and preserves available places`) using simulated API responses. Verified that the test passes successfully against the existing implementation, confirming visible error display ("Event not found"), absence of success confirmation, and unchanged displayed available places.
+- Checkpoints: Full test suite: 35 tests passed, 0 failed. Service coverage 100% (lines, branches, functions), overall line coverage 86.18%.
+- Went wrong: None.
+- Changed by hand: None.

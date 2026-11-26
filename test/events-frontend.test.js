@@ -614,3 +614,144 @@ test('AC-17 UI: signup flow on /events (fetches CSRF token, sends POST, shows Re
   assert.ok(refreshedPlacesP);
   assert.strictEqual(refreshedPlacesP.textContent, 'Available Places: 7');
 });
+
+test('AC-24 UI: signup for non-existent event shows Event not found error, no success confirmation, and preserves available places', async () => {
+  const htmlPath = path.join(__dirname, '../src/views/events.html');
+  const htmlContent = fs.readFileSync(htmlPath, 'utf8');
+  const scriptMatch = htmlContent.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const scriptCode = scriptMatch[1];
+
+  let fetchCallCount = 0;
+  let fetchResponses = [];
+  const fetchedUrls = [];
+  const fetchOptions = [];
+
+  const nonExistentEvent = {
+    id: 99,
+    title: 'Ghost Event',
+    location: 'Room 404',
+    start_time: new Date(Date.now() + 86400000).toISOString(),
+    available_places: 5
+  };
+
+  fetchResponses = [
+    // 1. GET /api/events
+    () => ({ ok: true, json: async () => [nonExistentEvent] }),
+    // 2. GET /api/csrf-token
+    () => ({ ok: true, json: async () => ({ csrfToken: 'test-csrf-token-abc' }) }),
+    // 3. POST /api/events/99/registrations -> 404
+    () => ({ status: 404, ok: false, json: async () => ({ error: 'Event not found' }) })
+  ];
+
+  const elements = {};
+
+  function createElementMock(tag) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      appendChild(child) {
+        this.children.push(child);
+      },
+      addEventListener(event, cb) {
+        if (event === 'click') {
+          el._clickCb = cb;
+        }
+      }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return this._innerHTML || ''; },
+      set(val) {
+        this._innerHTML = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    Object.defineProperty(el, 'textContent', {
+      get() { return this._textContent || ''; },
+      set(val) {
+        this._textContent = val;
+        if (val === '') {
+          this.children = [];
+        }
+      }
+    });
+    return el;
+  }
+
+  const documentMock = {
+    getElementById(id) {
+      if (!elements[id]) {
+        elements[id] = createElementMock('div');
+      }
+      return elements[id];
+    },
+    createElement(tag) {
+      return createElementMock(tag);
+    }
+  };
+
+  const windowMock = {
+    location: { href: '' }
+  };
+
+  const sandbox = {
+    document: documentMock,
+    window: windowMock,
+    fetch: async (url, options) => {
+      fetchedUrls.push(url);
+      fetchOptions.push(options);
+      const respFn = fetchResponses[fetchCallCount];
+      fetchCallCount++;
+      return await respFn();
+    }
+  };
+
+  vm.createContext(sandbox);
+
+  vm.runInContext(scriptCode, sandbox);
+
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.strictEqual(fetchedUrls[0], '/api/events');
+
+  const eventsList = documentMock.getElementById('events-list');
+  assert.strictEqual(eventsList.children.length, 1);
+  const card = eventsList.children[0];
+
+  const placesP = card.children.find(c => c.textContent && c.textContent.includes('Available Places:'));
+  assert.ok(placesP);
+  assert.strictEqual(placesP.textContent, 'Available Places: 5');
+
+  const signupBtn = card.children.find(c => c.tagName === 'BUTTON' && c.textContent.toLowerCase().includes('sign up'));
+  assert.ok(signupBtn, 'Sign up button exists');
+
+  await signupBtn._clickCb();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.strictEqual(fetchedUrls[1], '/api/csrf-token');
+  assert.strictEqual(fetchedUrls[2], '/api/events/99/registrations');
+  const postOpts = fetchOptions[2];
+  assert.strictEqual(postOpts.method, 'POST');
+  const clientToken = postOpts.headers['x-csrf-token'] || postOpts.headers['X-CSRF-Token'];
+  assert.strictEqual(clientToken, 'test-csrf-token-abc');
+
+  const errorContainer = documentMock.getElementById('events-error-container');
+  assert.ok(errorContainer);
+  assert.strictEqual(errorContainer.style.display, 'block');
+  assert.strictEqual(errorContainer.textContent, 'Event not found');
+
+  const eventsStatus = documentMock.getElementById('events-status');
+  assert.notStrictEqual(eventsStatus.textContent, 'Registration confirmed.');
+
+  const currentCard = eventsList.children[0];
+  assert.strictEqual(eventsList.children.length, 1);
+  const titleEl = currentCard.children.find(c => c.tagName === 'H3');
+  assert.strictEqual(titleEl.textContent, 'Ghost Event');
+  const preservedPlacesP = currentCard.children.find(c => c.textContent && c.textContent.includes('Available Places:'));
+  assert.strictEqual(preservedPlacesP.textContent, 'Available Places: 5');
+});
