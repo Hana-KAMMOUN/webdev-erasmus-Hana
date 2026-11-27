@@ -17,7 +17,7 @@ async function authenticateUser(email, password, targetPool) {
     return null;
   }
   const user = await findUserByEmail(trimmedEmail, targetPool);
-  if (!user) {
+  if (!user || user.password_hash === null) {
     return null;
   }
   const match = await bcrypt.compare(password, user.password_hash);

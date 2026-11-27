@@ -21,8 +21,17 @@
       </div>
       <button type="submit" id="submit-btn">Sign In</button>
     </form>
+    <p><a href="/api/auth/google">Sign in with Google</a></p>
+    <p id="google-status" role="status"></p>
   </main>
   <script>
+    const googleStatus = new URLSearchParams(window.location.search).get('google');
+    if (googleStatus === 'unavailable' || googleStatus === 'failed') {
+      document.getElementById('google-status').textContent = googleStatus === 'unavailable'
+        ? 'Google sign-in is unavailable. You can sign in with your email and password.'
+        : 'Google sign-in failed. Please try again or sign in with your email and password.';
+    }
+
     const form = document.getElementById('login-form');
     const emailInput = document.getElementById('email');
     const passwordInput = document.getElementById('password');

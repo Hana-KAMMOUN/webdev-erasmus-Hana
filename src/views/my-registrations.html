@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>My Registrations - ClubEvents</title>
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/organizer-link.js" defer></script>
 </head>
 <body>
   <header>
@@ -12,6 +13,7 @@
     <div id="error-container" role="alert" style="color: red; margin-bottom: 0.5rem;"></div>
     <nav style="margin-bottom: 0.5rem;">
       <a href="/events">Upcoming Events</a>
+      <a id="organizer-link" href="/organizer" hidden>Organizer</a>
     </nav>
     <button id="logout-btn">Sign Out</button>
   </header>

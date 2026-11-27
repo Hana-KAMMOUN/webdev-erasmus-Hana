@@ -755,3 +755,68 @@ test('AC-24 UI: signup for non-existent event shows Event not found error, no su
   const preservedPlacesP = currentCard.children.find(c => c.textContent && c.textContent.includes('Available Places:'));
   assert.strictEqual(preservedPlacesP.textContent, 'Available Places: 5');
 });
+
+test('AC-9 UI: progress disables only suggestions, successful text stays editable, and failure preserves the form', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/assets/organizer.js'), 'utf8');
+  const routes = [];
+  const elements = new Map();
+  const submit = { disabled: false };
+  const documentMock = {
+    getElementById(id) {
+      if (!elements.has(id)) {
+        elements.set(id, {
+          listeners: {}, value: '', disabled: false,
+          addEventListener(name, handler) { this.listeners[name] = handler; },
+          replaceChildren() {},
+          querySelector() { return submit; }
+        });
+      }
+      return elements.get(id);
+    }
+  };
+  let finish;
+  const makeResponse = data => ({ ok: true, json: async () => data });
+  const fetchMock = async path => {
+    routes.push(path);
+    if (path === '/api/organizer/events') return makeResponse([]);
+    if (path === '/api/csrf-token') return makeResponse({ csrfToken: 'fixture' });
+    return new Promise(resolve => { finish = data => resolve(makeResponse(data)); });
+  };
+  require('node:vm').runInNewContext(source, { document: documentMock, fetch: fetchMock });
+  const button = elements.get('suggest-event');
+  const status = elements.get('suggestion-status');
+  const title = elements.get('event-title');
+  const description = elements.get('event-description');
+  elements.get('suggestion-description').value = 'A club hike';
+  title.value = 'Original title';
+  description.value = 'Original description';
+
+  const successful = button.listeners.click();
+  assert.strictEqual(status.textContent, 'Generating suggestion...');
+  assert.strictEqual(button.disabled, true);
+  assert.strictEqual(submit.disabled, false);
+  await new Promise(resolve => setImmediate(resolve));
+  finish({ title: 'Club hike', summary: 'Meet for a hike.' });
+  await successful;
+  assert.strictEqual(button.disabled, false);
+  assert.strictEqual(title.value, 'Club hike');
+  assert.strictEqual(description.value, 'Meet for a hike.');
+  assert.strictEqual(title.disabled, false);
+  assert.strictEqual(description.disabled, false);
+
+  title.value = 'Edited title';
+  const failed = button.listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  const fallback = 'AI suggestions are unavailable. Please enter the title and summary manually.';
+  finish({ message: fallback });
+  await failed;
+  assert.strictEqual(status.textContent, fallback);
+  assert.strictEqual(button.disabled, false);
+  assert.strictEqual(submit.disabled, false);
+  assert.strictEqual(title.value, 'Edited title');
+  assert.strictEqual(description.value, 'Meet for a hike.');
+  assert.deepStrictEqual(routes, [
+    '/api/organizer/events', '/api/csrf-token', '/api/organizer/suggestion',
+    '/api/csrf-token', '/api/organizer/suggestion'
+  ]);
+});

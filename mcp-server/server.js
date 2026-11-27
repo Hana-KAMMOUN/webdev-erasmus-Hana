@@ -1,3 +1,4 @@
+const { createMcpEvents } = require('../src/services/mcp-events');
 const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -84,8 +85,28 @@ function send(reply) {
   );
 }
 
+const projectTools = [
+  ['upcoming_events', 'List upcoming club events and available places'],
+  ['my_registrations', 'List upcoming events registered by the authenticated caller'],
+  ['register', 'Register the authenticated caller for an upcoming event', 'eventId'],
+  ['cancel_registration', 'Cancel a registration owned by the authenticated caller', 'registrationId']
+].map(([name, description, id]) => ({
+  name, description,
+  inputSchema: {
+    type: 'object',
+    properties: id ? { [id]: { type: 'integer', minimum: 1, maximum: 2147483647 } } : {},
+    required: id ? [id] : [],
+    additionalProperties: false
+  }
+}));
+
+const visibleToolErrors = new Set([
+  'EventNotFoundError', 'EventFullError', 'AlreadyRegisteredError', 'RegistrationClosedError',
+  'RegistrationNotFoundError', 'RegistrationForbiddenError'
+]);
+
 // Handle one MCP / JSON-RPC message.
-function handle(msg) {
+async function handle(msg, callEvent = createMcpEvents()) {
   // 1. MCP initialization handshake
   if (msg.method === 'initialize') {
 
@@ -125,7 +146,7 @@ function handle(msg) {
       id: msg.id,
 
       result: {
-        tools: tools
+        tools: [...tools, ...projectTools]
       }
     };
   }
@@ -238,6 +259,17 @@ function handle(msg) {
       );
     }
 
+    const projectTool = projectTools.find(tool => tool.name === name);
+    if (projectTool) {
+      try {
+        const result = await callEvent(name, args);
+        return textResult(msg.id, result.error ?? JSON.stringify(result.value), Boolean(result.error));
+      } catch (error) {
+        const message = visibleToolErrors.has(error.name) ? error.message : 'Unable to complete the request';
+        return textResult(msg.id, message, true);
+      }
+    }
+
     // Unknown tool
     // This is a protocol error because the client requested a tool that the server never offered.
     return {
@@ -273,23 +305,26 @@ function handle(msg) {
   return null;
 }
 
-// Read standard input line by line.
-const lines = readline.createInterface({
-  input: process.stdin
-});
+if (require.main === module) {
+  const lines = readline.createInterface({ input: process.stdin });
+  const callEvent = createMcpEvents();
+  let pending = Promise.resolve();
+  lines.on('line', line => {
+    pending = pending.then(async () => {
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      }
+      try {
+        const reply = await handle(message, callEvent);
+        if (reply) send(reply);
+      } catch {
+        send({ jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32602, message: 'Invalid request parameters' } });
+      }
+    });
+  });
+}
 
-// Handle every received JSON line.
-lines.on('line', (line) => {
-
-  // Logs go to stderr, never stdout.
-  console.error('got: ' + line);
-
-  const message = JSON.parse(line);
-
-  const reply = handle(message);
-
-  if (reply) {
-    send(reply);
-  }
-
-});
+module.exports = { handle };

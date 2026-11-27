@@ -1,4 +1,6 @@
 const { pool } = require('./data/db');
+const { createGoogleClient } = require('./clients/google');
+const { createConfiguredEventModel } = require('./clients/event-model');
 const { createApp } = require('./app');
 
 const sessionSecret = process.env.SESSION_SECRET;
@@ -15,7 +17,13 @@ const app = createApp({
   pool,
   secret: sessionSecret,
   secureCookies,
-  trustProxy
+  trustProxy,
+  eventModel: createConfiguredEventModel(),
+  googleClient: createGoogleClient({
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI
+  })
 });
 
 app.listen(port, () => {
