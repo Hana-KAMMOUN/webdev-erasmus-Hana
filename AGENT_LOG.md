@@ -146,3 +146,39 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 - Checkpoints: Verified five consecutive successful sequential runs of `test/auth.test.js` and a successful 35-test suite run (`npm test`). Noted that one earlier valid-login request returned 401 whose exact cause remains unconfirmed (timing or concurrency are considered hypotheses only).
 - Went wrong: Initial test run encountered a unique constraint violation (`users_email_key`) due to hardcoded test emails; resolved via `crypto.randomUUID()` and targeted user deletion in cleanup.
 - Changed by hand: None.
+
+## 2026-11-27 · TP3 follow-up and course checklist
+
+- Goal: Complete the Exercise 3 checks for ClubEvents and close the gaps for AC-6 through AC-10.
+- Autonomy: The user approved implementation and verification in the repository, the four ClubEvents tools, and the associated organizer, Google and MCP authentication and permission rules. The user retained commits, push, review of the diff and the final wording of the architecture note.
+- Reviewed plan: Add organizer creation, editing and attendees with the capacity lock. Add Google authorization code sign-in with state and PKCE and verify identity before email linking. Add a fake-testable text suggestion with a timeout and manual fallback. Expose upcoming events, personal registrations, registration and cancellation through the shared services and verified sessions. Run the database-sharing checks sequentially and record evidence.
+- Changed in review: The published TP3 guide asks for a single full slice. Registration and cancellation remain the slice demonstrated for that requirement. The extra features address the checks that inspect the full specification. The course reserves the architecture note for the student, so the technical draft is labelled for rewriting. The model default changed from 2.5 Flash to 3.5 Flash-Lite, with deployment-key availability still to verify.
+- Checkpoints: Initial suite passed 35 tests after restarting the existing PostgreSQL container. Final suite passed 39 tests. Coverage reached 100% of service lines, branches and functions and 90.93% of overall lines. MCP conformance passed 12/12 and `checks/ex3.mjs` passed 18/18. The existing migration runner applied all three migrations to a new disposable database and had no additional migrations on its second run. AC-3 failed with a missing expected rejection when the capacity guard was removed in an isolated copy.
+- Went wrong: The first attempt reached a stopped PostgreSQL container, and interim coverage failed on branches around `finally`. The final paths run their cleanup before returning. The self-check initially failed to find the model fallback across the client and service. The adapter now handles malformed JSON explicitly and a simulated malformed response exercises that path. The previous intermittent login 401 remains unexplained.
+- Changed by hand: No student edits or new manual browser checks were observed in this session. OAuth and model tests used simulated providers.
+- What the agent did that I did not ask for: Extracted shared HTTP session initialization and added `GET /api/auth/me` so the organizer link appears for organizers. Removed raw MCP input logging when adapting the request loop. These changes support the approved features and should be reviewed in the diff.
+
+## 2026-11-27 · Architecture note revision
+
+- Goal: Rewrite the architecture note in plain English at the user's request.
+- Delegated: Followed the signup request through the browser, HTTP route, event service, PostgreSQL and MCP. Clarified which existing tests show the browser confirmation and the race for the last place.
+- Checkpoints: `node checks/ex3.mjs` passed 18/18 and reran the automated suite successfully.
+- Changed by hand: No student edits or new manual checks were observed in this session.
+
+## 2026-11-27 · User-reported browser verification
+
+- Manual browser results reported by the user: Google sign-in succeeded, and a live AI suggestion worked from the organizer screen.
+- Scope: The report covers those two success paths. Linking a Google identity to an existing account, error handling, and other scenarios remain outside the reported manual checks.
+
+## 2026-11-27 · User-reported MCP session verification
+
+- With an active browser session, `upcoming_events` and `my_registrations` each returned `[]` with `isError: false`, matching the empty lists in the browser.
+- After clicking **Sign Out** in the browser, the user called `upcoming_events` in the same MCP process and received `Authentication required` with `isError: true`. The user stopped MCP and unset the temporary `mcp_session` variable.
+- The initial attempt failed because `mcp_session` was empty. The successful retry required no code changes.
+
+## 2026-11-27 · User-reported MCP registration and cancellation
+
+- On temporary event 5 (`TP3 MCP Temporary Workshop`), `register` created registration 2 with `isError: false`. `my_registrations` and the browser showed the registration, with 2 of 3 places available.
+- `cancel_registration` with `registrationId: 2` returned `cancelled: true` and `isError: false`. `my_registrations` then returned `[]`. `upcoming_events` and the browser both showed 3 available places again.
+- The user stopped MCP and unset `mcp_session`. This manual check covers successful registration and cancellation of the session owner's registration.
+- Cleanup: With the user's authorization, Codex verified event 5's ID, title, test description, and absence of registrations before deleting it. A before-and-after comparison confirmed that all three other event rows were preserved.

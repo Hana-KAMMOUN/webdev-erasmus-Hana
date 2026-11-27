@@ -40,7 +40,7 @@ Club events.
 <!-- Which model, which modality, and what it does for a user.
      Name three things or the check fails: the input it receives, the output it produces,
      and what happens when the model is slow, rate-limited or wrong. -->
-- Model: Gemini 2.5 Flash for text generation, configured through MODEL_NAME. Verify availability before implementing the integration and update this specification if the selected model changes.
+- Model: Gemini 3.5 Flash-Lite is the default for text generation. MODEL_NAME can select a text model with generateContent support. Text suits the short event descriptions already entered by organizers and requires no poster uploads. The Flash-Lite option is designed for short, low-latency generation. Availability for the deployment key still needs a live check.
 
 - Input: a short event description entered by an organizer, limited to 1,000 characters. Only this description and the instructions needed to generate the suggestion are sent to the provider. Member details, registration lists, passwords, and session tokens are never sent.
 
@@ -78,7 +78,8 @@ Club events.
 | my_registrations | Lists the events for which the current user has an active registration | The session owner |
 | register | Registers the current user for an upcoming event, rejecting duplicates and full events | Authenticated members or organizers |
 | cancel_registration | Cancels a registration owned by the current user and releases its place | The registration owner |
-| suggest_event_text | Suggests an editable event title and summary from an organizer's short description | Organizers |
+
+ClubEvents tools verify the signed browser session token supplied to the local MCP process through `CLUBEVENTS_MCP_SESSION`. The process uses the same database and `SESSION_SECRET` as the web app. Session expiry and logout revoke access. The tool arguments contain resource IDs only.
 
 ## UI
 <!-- Stack, and the three or more screens. The graded checklist lives in docs/UI.md. -->
@@ -105,6 +106,16 @@ The detailed UI checklist is maintained in docs/UI.md.
 ## Architecture
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,
      plus one place where your own code does not match this layering. -->
+
+On `/events`, `fetchEvents()` in `src/views/events.html` calls `GET /api/events` and renders the events and their available places. When a member clicks **Sign up**, the click handler disables the button, fetches a CSRF token and sends `POST /api/events/:eventId/registrations`. The list and status messages live in the DOM. On a `201 Created` response, the page confirms the signup and calls `fetchEvents()` again to refresh the available places.
+
+In `src/app.js`, the POST route takes the member's ID from the session, checks the request and calls `registerForEvent` in `src/services/events.js`. The service locks the event row and counts the registrations in the same transaction. If two members try to take the last place, the second transaction waits for the first to finish. When it counts the registrations, the event is already full. The route responds with `409 Conflict` and a JSON error message that the page displays.
+
+The lock and count queries are in `src/data/events.js`. The service calls `insertRegistration` in `src/data/registrations.js` to save the registration on the same PostgreSQL connection. On success, the HTTP response contains the saved registration as JSON. Migration `migrations/002_prevent_late_registrations.sql` adds a database guard that refuses registrations once an event has started.
+
+The MCP `register` tool enters through `mcp-server/server.js`. The dispatcher in `src/services/mcp-events.js` gets the caller's identity from the session verified by `src/services/mcp-auth.js`. It then calls the same `registerForEvent` function as the HTTP route, so both entry points enforce the same capacity rule.
+
+One detail crosses the layer boundary. `registerForEvent` sends the commands that begin, commit and roll back the transaction. Keeping those commands in the service makes it easy to see that the lock, count and insert happen in one transaction. The queries that read and write the tables live in the data layer.
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example
@@ -168,15 +179,15 @@ The detailed UI checklist is maintained in docs/UI.md.
 | Criterion | Test / Evidence |
 | --- | --- |
 | AC-1 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
-| AC-2 | `test/events.test.js` (`AC-2, AC-17: the service successfully registers a member for an available future event`) |
-| AC-3 | `test/events.test.js` (`AC-3: the service refuses a second member when a future event is full`) |
+| AC-2 | `test/events.test.js` (`AC-2, AC-17: the service successfully registers a member for an available future event`) and `test/events-frontend.test.js` (`AC-17 UI: signup flow on /events`) |
+| AC-3 | `test/events.test.js` (`AC-3: the service refuses a second member when a future event is full` and `AC-18: two members compete for the last available place`) |
 | AC-4 | `test/events.test.js` (`AC-4, AC-19: the service refuses duplicate registration when a member is already registered`) |
 | AC-5 | `test/events.test.js` (`AC-5, AC-20: cancelling your own registration releases exactly one place`) |
-| AC-6 | Planned / Unverified (Organizer event creation & authorization; not implemented in this slice) |
-| AC-7 | Planned / Unverified (Organizer event editing & attendee list viewing; not implemented in this slice) |
-| AC-8 | Planned / Unverified (Google sign-in and account linking; not implemented in this slice) |
-| AC-9 | Planned / Unverified (AI event text suggestion feature; not implemented in this slice) |
-| AC-10 | Planned / Unverified (ClubEvents MCP tools; not implemented in this slice) |
+| AC-6 | `test/organizer.test.js` checks service validation, HTTP creation/listing and refusal for members. |
+| AC-7 | `test/organizer.test.js` checks editing, attendees, owner-only access and capacity conflicts. |
+| AC-8 | `test/providers-mcp.test.js` checks signed identity claims with simulated HTTPS, the callback, verified and unverified email, and registration continuity. |
+| AC-9 | `test/providers-mcp.test.js` checks the fake model, fallback and absence of writes. `test/events-frontend.test.js` checks progress, editable fields and value preservation. |
+| AC-10 | `test/providers-mcp.test.js` calls the MCP tool handler and verifies signed active sessions, capacity and ownership against PostgreSQL. |
 | AC-11 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) and `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)`) |
 | AC-12 | `test/events.test.js` (`Events integration tests: AC-1, AC-11, AC-12, AC-14`) |
 | AC-13 | `test/auth.test.js` (`HTTP integration tests: authentication, sessions, CSRF, and protection (AC-13, AC-15)` - invalid login assertions) & Manual browser evidence |
@@ -197,11 +208,15 @@ The detailed UI checklist is maintained in docs/UI.md.
 <!-- After the agent builds the slice: which criteria passed, which it missed or reinterpreted, and what you changed in this spec because of it. -->
 - Implemented slice: local sign-in/sign-out, PostgreSQL-backed sessions, protected upcoming-events page, authenticated API returning future events in chronological order with available places, event registration, owner cancellation, and the protected My Registrations page.
 - Historical TP2 results: automated test suite passed (11 tests passed, 0 failed), service layer coverage reached 100% for lines, branches, and functions, overall line coverage reached 81.14%, and the existing MCP check passed 12/12.
-- Latest verified TP3 results: The automated suite passed with 35 tests and 0 failures. Service coverage reached 100% for lines, branches, and functions, and overall line coverage reached 86.18%.
+- Verified TP3 follow-up results: 39 automated tests passed, with 100% service coverage for lines, branches and functions and 90.93% overall line coverage. The MCP conformance check passed 12/12 and the Exercise 3 check passed 18/18. Migrations 001 to 003 applied once on an empty disposable database. Removing the capacity guard in an isolated copy made AC-3 fail as expected.
 - Navigation: Header navigation links were added between `/events` and `/my-registrations`.
 - Criteria: The automated tests and recorded browser checks together provide evidence for AC-1 and AC-11 through AC-16. User-confirmed browser checks cover valid/invalid login, protected access, session persistence, logout, event display and ordering, the empty state, event deletion followed by exact restoration, loading state ("Loading events..."), offline error with Retry button, and successful recovery on Retry.
 - Manual Slice 2 browser check (2026-11-24): Using Future Demo Event (ID 4), the user verified signup confirmation, the event appearing in My Registrations, its disappearance after cancellation, the empty state with a Browse events link, and the restored count on returning to Upcoming Events. Event capacity remained 30, while available places changed 30 → 29 → 30. This temporary event was created because the original demonstration events had passed, and was successfully removed on 2026-11-24 following verification.
 - Automated AC-16 check: With simulated API responses, a valid event followed by `start_time: true` shows an error and zero cards. Retry restores the valid list, an empty response clears it, and a 401 redirects to `/login`.
 - Agent corrections: initial proposals needed corrections for protected HTML routing, safe error responses, CSRF/session handling in tests, cookie extraction, sequential execution of tests sharing a database, and reversible manual-check scripts. The initial MCP launch command also required correction.
 - Specification clarification: AC-16 was clarified to distinguish an empty array from a failed or invalid API response, require a visible error with a Retry button, and redirect to /login when the session has expired (401).
-- Remaining project scope: organizer features, Google sign-in/account linking, the model feature, and the planned ClubEvents MCP tools remain planned for later development. Registration and cancellation are now implemented.
+- The TP3 follow-up adds the organizer screen, Google account linking, optional event text suggestions, and four authenticated ClubEvents MCP tools. Automated provider tests use simulated responses.
+- User-reported manual browser checks (2026-11-27): Google sign-in succeeded, and a live AI suggestion worked from the organizer screen. These observations cover those two success paths only. Account linking to an existing Google-matching account, error handling, and other scenarios remain outside the reported manual checks.
+- User-reported manual MCP session checks (2026-11-27): With an active browser session, `upcoming_events` and `my_registrations` each returned `[]` with `isError: false`, matching the browser. After **Sign Out**, `upcoming_events` in the same MCP process returned `Authentication required` with `isError: true`. The initial attempt failed because `mcp_session` was empty. The successful retry required no code changes. The user stopped the process and unset the temporary variable.
+- User-reported manual MCP write checks (2026-11-27): On temporary event 5 (`TP3 MCP Temporary Workshop`), `register` created registration 2 with `isError: false`. `my_registrations` and the browser showed the registration and 2 available places out of 3. `cancel_registration` with `registrationId: 2` returned `cancelled: true` and `isError: false`. `my_registrations` returned `[]`, and `upcoming_events` and the browser showed 3 available places again. The user stopped MCP and unset `mcp_session`. These observations cover successful registration and owner cancellation.
+- Temporary event cleanup (2026-11-27): Codex verified event 5's ID, title, test description, and absence of registrations before deleting it with the user's authorization. The three other event rows matched before and after the cleanup.

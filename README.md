@@ -69,3 +69,19 @@ When an exercise is done, commit and push, so your work is on GitHub and CI has 
 ## Save your free quota
 
 Stop the codespace when you finish (**Code → Codespaces → … → Stop codespace**) and delete codespaces you no longer need.
+
+## ClubEvents integration setup
+
+Run `npm run db:migrate` before starting a version that includes Google sign-in. The organizer screen uses the club with seed key `club-main` from `npm run db:seed`.
+
+### Google sign-in
+
+Create a Google OAuth client for a web application. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` in the runtime environment. Register that exact redirect URI in the Google console. Use the app's origin followed by `/api/auth/google/callback`, for example `http://localhost:3000/api/auth/google/callback` when testing on localhost. A forwarded Codespaces or deployed URL uses its HTTPS origin. If the OAuth consent screen is in Testing mode, add the Google test account there. Complete one real sign-in and verify the existing account and its registrations when the verified email matches exactly. Local sign-in remains available when OAuth is unconfigured.
+
+### Event text suggestions
+
+Set `GEMINI_API_KEY` in the runtime environment. The client defaults to `gemini-3.5-flash-lite`; `MODEL_NAME` can select another text model that supports `generateContent`. Confirm model access using the deployment key, then use a harmless fictional event description to test a real suggestion. The organizer can edit both results before saving. Without a key the form offers manual entry through the same workflow.
+
+### ClubEvents MCP tools
+
+Launch `npm run --silent mcp` from a trusted local MCP client. Give the process the same database configuration and `SESSION_SECRET` as the web app. Pass the value of the signed `connect.sid` cookie from an active app sign-in as `CLUBEVENTS_MCP_SESSION` through the local process environment. The tools derive the caller from that session. Treat this value like a password. Keep it out of tool arguments, chat, shared configuration and source control. Sign out of the web app to revoke the session and restart the MCP process with a fresh session when needed. The lecture tools continue to work without a ClubEvents session.

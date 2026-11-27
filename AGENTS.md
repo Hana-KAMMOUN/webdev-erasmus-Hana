@@ -37,7 +37,7 @@ See `SPEC.md` for goals, non-goals and acceptance criteria.
 
 ## Startup Procedures
 
-Configure the five required Codespaces secrets by name: `POSTGRES_PASSWORD`, `SESSION_SECRET`, `DEMO_MEMBER_PASSWORD`, `DEMO_ORGANIZER_PASSWORD`, and `DATABASE_URL_TEST` (pointing to `postgres://postgres:<password>@127.0.0.1:5432/clubevents_test`). Note that `DATABASE_URL` is optional with this local setup, `PORT` defaults to 3000, and model credentials (`GEMINI_API_KEY`, `MODEL_NAME`) are for a later feature.
+Configure the five required Codespaces secrets by name: `POSTGRES_PASSWORD`, `SESSION_SECRET`, `DEMO_MEMBER_PASSWORD`, `DEMO_ORGANIZER_PASSWORD`, and `DATABASE_URL_TEST` (pointing to `postgres://postgres:<password>@127.0.0.1:5432/clubevents_test`). Note that `DATABASE_URL` is optional with this local setup, `PORT` defaults to 3000, and the optional model and Google sign-in configuration are documented in `README.md`.
 
 ### 1. Fresh Codespace
 1. Install dependencies:
@@ -128,7 +128,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 
 ## The model feature
 <!-- Provider, env var, and the call site. -->
-- The provider is named in exactly one file:
+- The model provider configuration and request live in `src/clients/event-model.js`.
 - The key comes from an environment variable and is never committed or logged.
 - Every call has a timeout and a deterministic fallback, so the app still works when the provider is down or rate-limited.
 - The model's output is re-checked against real data before anything is saved or shown.
@@ -138,7 +138,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 <!-- Where it lives and how it authenticates. -->
 - Lives in `mcp-server/`, grew out of Exercise 1.
 - Every tool calls a service function; none touches the data layer or the database directly.
-- It carries a user, and enforces exactly the same authorization rules as the HTTP API.
+- ClubEvents tools verify a signed, active browser session and enforce the same authorization rules as the HTTP API.
 - Adding a tool means adding a row to the table in `SPEC.md` too.
 
 ## Tests and coverage
