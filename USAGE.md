@@ -27,3 +27,31 @@ Session 2026-11-27:
 Session 2026-10-28: the CLI also reported 10,147 cache-read tokens.
 
 *List-price estimation method:* Hypothetical token-only estimates use the Google Gemini Developer API Standard paid-tier rates for gemini-3.5-flash-lite, consulted on 2026-11-03: USD 0.30 per million input tokens and USD 2.50 per million output tokens. Formula: (input tokens × 0.30 + output tokens × 2.50) / 1,000,000. These estimates do not apply cache discounts and exclude separately billed tools and cache storage. They are not actual charges. Source: https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
+
+## TP4 implementation checkpoint — 2026-11-27
+
+| Date | Tool | Input tokens | Output tokens | Credits (if no tokens) | List-price cost |
+|---|---|---|---|---|---|
+| 2026-11-27 | Codex chat in Codespaces — gpt-6.2-sol (TP4 implementation through 14:06:49 UTC) | 3252477 | 12400 | N/A | non disponible |
+
+The TP4 figures are the difference between consecutive cumulative records in the same chat, from the start of the TP4 implementation turn to the recorded checkpoint. The input total includes 3,160,192 cached input tokens. Complete turn duration, final turn totals and billing are non disponible at this checkpoint. Codex implemented and tested local deployment changes and consulted the provider documentation. ClubEvents did not make a real Gemini request in this TP4 implementation turn.
+
+## TP4 course-alignment checkpoint — 2026-11-27
+
+| Date | Tool | Input tokens | Output tokens | Credits (if no tokens) | List-price cost |
+|---|---|---|---|---|---|
+| 2026-11-27 | Codex chat in Codespaces — gpt-6.2-sol (course alignment through 14:21:13 UTC) | 2157898 | 11189 | N/A | non disponible |
+
+This checkpoint covers the separate course-alignment implementation turn, calculated from the cumulative chat records at the start of that turn and at the stated cutoff. Input includes 2,051,968 cached input tokens. Final totals, total duration and billing are non disponible. No ClubEvents Gemini request was made in this turn.
+
+## TP4 verification and local commit checkpoint (2026-11-28)
+
+| Source | Tool and model | Input tokens | Cached input tokens (included in input) | Output tokens | Estimated cost | Actual charges |
+|---|---|---:|---:|---:|---|---|
+| Accompanying chat | Codex chat in Codespaces, `gpt-6.2-sol` | 2,373,184 | 2,283,520 | 13,699 | unavailable | unavailable |
+| Separate Codex CLI session | Tool and model for this date unavailable | unavailable | unavailable | unavailable | unavailable | unavailable |
+| ClubEvents model calls | Gemini API. Client default `gemini-3.5-flash-lite`. Served model unavailable for this date. | unavailable | unavailable | unavailable | unavailable | unavailable |
+
+The chat row uses the cumulative token counters and model metadata from the local Codex session record. This new chat began on 28 November, and the last counter included was recorded at 17:31:03.044 UTC on that date, during preparation of the three local commits. The figures exclude prior sessions and work after the cutoff. Cached input is part of the input total. The Codespaces chat is recorded once even though its local record uses the Codex TUI.
+
+Separate CLI measurements and credits are unavailable for 28 November. The ClubEvents tests used simulated providers, and no live ClubEvents Gemini request was reported for this date. The live Gemini suggestion reported on 27 November stays in its original entry. The hypothetical Gemini cost in the readiness report is an example based on list prices. Usage and actual charges for this checkpoint are unavailable beyond the recorded chat token counts.

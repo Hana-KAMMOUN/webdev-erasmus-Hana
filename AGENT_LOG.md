@@ -182,3 +182,39 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 - `cancel_registration` with `registrationId: 2` returned `cancelled: true` and `isError: false`. `my_registrations` then returned `[]`. `upcoming_events` and the browser both showed 3 available places again.
 - The user stopped MCP and unset `mcp_session`. This manual check covers successful registration and cancellation of the session owner's registration.
 - Cleanup: With the user's authorization, Codex verified event 5's ID, title, test description, and absence of registrations before deleting it. A before-and-after comparison confirmed that all three other event rows were preserved.
+
+## 2026-11-27 · TP4 local deployment and readiness
+
+- Goal: Prepare a deployable ClubEvents image and document verifiable UI and deployment evidence while preserving the TP3 project and its data.
+- Scope: The user approved local code, documentation, and tests on an isolated database. External publication, resource provisioning and access changes remain pending. The official exercise URL remained inaccessible, so the local work follows the repository checklist and self-check.
+- Changes: Added a Docker image with a restricted build context, a root redirect and database health endpoint. Aligned environment placeholders with the runtime. Updated shared responsive CSS and accessibility affordances. Added an automated deployment-route test and recorded the readiness report and browser walkthrough.
+- Correction: Stopping the disposable database initially terminated the web process through an idle pool error. The pool now handles that event. In the repeated isolated Docker run, health returned 200 before the stop and 503 twice afterwards. Migrations 001 to 003 applied on the disposable database, and a second run applied none. The temporary Docker containers and network were cleaned up.
+- Checkpoints: TP3 self-check 18/18, both coverage passes at 40 tests passed, 100% service coverage and 91.01% overall line coverage, MCP conformance 12/12. TP4 structural baseline improved from 9/14 to 26/29, with UI browser evidence and the live URL still pending. A Docker HTTP smoke run checked production cookie attributes through a simulated proxy, protected routing, CSRF rejection, organizer role enforcement and response-header timings.
+- Manual verification: No new user-reported manual TP4 tests. Source inspection and computed palette contrast are recorded separately from automated HTTP and UI tests. Production browser, provider and MCP evidence is pending.
+
+## 2026-11-27 · TP4 alignment with the full course instructions
+
+- Scope: The student supplied the official exercise text and approved local implementation, tests and an isolated Docker run. Account changes, publication and the witnessed CI demonstrations are pending.
+- Corrected proposal: Codex initially suggested Render Free PostgreSQL. The official instructions require persistent PostgreSQL on Neon and a separate Render Free Docker web service.
+- Changes: Enabled optional local dotenv loading for start, migrations and seed. Added early configuration checks, the two-field health response, uniform JSON 404 and error responses, and logs with messages and code locations that omit request data. Used Node 22 Alpine from the course's Docker prompt. Added an operator walkthrough and prepared the nine exact readiness headings. The student's observations, risk ranking, and rendering table are explicitly pending.
+- Local evidence: 42 tests passed, including both coverage runs. Services reached 100% on lines, branches, and functions; 92.85% of overall lines were covered. MCP conformance passed 12/12. The Alpine image built and ran as non-root, bcrypt loaded, and the image contained no test directory, .git or .env. Migrations 001–003 applied on an isolated database and no migration was applied on the second run. Docker returned 200, 404, 400, 401 and 503 in the expected cases. The malformed request's payload marker did not appear in the server log. The isolated containers and network were removed.
+- Manual evidence: No TP4 student browser or production checks were performed or recorded as passed. The reachable history and tracked files were scanned during the course audit; the flagged locations were code references or test fixtures. The student still performs their own secrets search.
+
+## 2026-11-28 · TP4 — vérifications rapportées par l’utilisatrice
+
+- Configuration : `SESSION_SECRET= npm start` a arrêté immédiatement l’application avec `Missing SESSION_SECRET: see .env.example.`
+- Historique Git : l’utilisatrice a exécuté les deux recherches de secrets prévues par le cours. Les résultats qu’elle a examinés contenaient des références aux variables, des exemples et des valeurs de test. Elle n’y a identifié aucun secret réel.
+- Neon : les migrations 001 à 003 avaient été appliquées. Une seconde exécution n’a appliqué aucune nouvelle migration. Le seed s’est terminé avec `Seeding completed successfully`.
+- Événement de vérification : l’utilisatrice a créé `TP4 Neon Verification` depuis l’application et a confirmé la présence de l’ID 4 dans la table `events` de Neon. L’événement est conservé pour la suite du TP4.
+- HTTP local : `/health` a renvoyé 200 avec `{"status":"ok","db":"ok"}`. Une route inexistante a renvoyé 404 avec un message court, un JSON malformé a renvoyé 400 et une inscription sans session a renvoyé 401.
+- Docker local avec Neon : l’utilisatrice a construit l’image `clubevents-tp4` puis lancé le conteneur `clubevents-tp4-check` connecté à Neon. `/health` a répondu 200 et l’événement ID 4 est resté visible dans le navigateur avec 3 places disponibles.
+- TLS : un avertissement SSL de `pg` est apparu. Les opérations ont abouti. La vérification TLS doit rester active.
+- Périmètre : ces observations couvrent l’application locale et le conteneur local connecté à Neon. La publication et la vérification de persistance après un redéploiement Render restent à réaliser.
+
+- Evidence review: Codex inspected the six PNGs in `docs/evidence/local/` and linked them from the student-reported observations in [READINESS.md](READINESS.md). The local browser capture is currently in that same directory. The empty-secret startup result and the two history searches are documented from the student's report.
+- Baseline: Codex restarted the stopped local PostgreSQL container and confirmed the configured test connection reached `clubevents_test` without printing the connection string. The test suite, both coverage gates (100% for service lines, branches and functions; 92.85% for overall lines), MCP conformance (12/12), the Docker build and the specification check (32/32) passed. The workflow's unfiltered push trigger covers `tp4-coverage-demo`. The red/green demonstration is pending.
+
+## 2026-11-28 · User-reported health check with Docker running
+
+- The user repeated the local health check while `clubevents-tp4-check` was running. Codex inspected the screenshot. It shows `docker ps` reporting the container as up with `127.0.0.1:3000->3000/tcp`, followed by a request to `http://127.0.0.1:3000/health` that returned HTTP 200 and `{"status":"ok","db":"ok"}`. [Terminal evidence](docs/evidence/local/docker-running-health-200.png)
+- The running-container health check is complete. The manual database-outage check and Render checks remain pending.

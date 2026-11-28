@@ -72,6 +72,8 @@ Stop the codespace when you finish (**Code → Codespaces → … → Stop codes
 
 ## ClubEvents integration setup
 
+For TP4, use Render Free for the Docker web service and Neon for PostgreSQL. The [deployment walkthrough](docs/DEPLOYMENT.md) covers environment setup, verification, and the controlled CI and rollback exercises.
+
 Run `npm run db:migrate` before starting a version that includes Google sign-in. The organizer screen uses the club with seed key `club-main` from `npm run db:seed`.
 
 ### Google sign-in

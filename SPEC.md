@@ -117,6 +117,8 @@ The MCP `register` tool enters through `mcp-server/server.js`. The dispatcher in
 
 One detail crosses the layer boundary. `registerForEvent` sends the commands that begin, commit and roll back the transaction. Keeping those commands in the service makes it easy to see that the lock, count and insert happen in one transaction. The queries that read and write the tables live in the data layer.
 
+**À compléter par l’étudiante (TP4)** — add your rendering table here after the live four-state and waterfall checks. Include Sign In, Upcoming Events, My Registrations and Organizer. For each screen, explain where rendering happens, why you chose it and what users see while waiting.
+
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example
      test('AC-3 a booking that overlaps another is refused with 409', ...).
