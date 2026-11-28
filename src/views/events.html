@@ -10,18 +10,20 @@
 <body>
   <header>
     <h1>ClubEvents</h1>
-    <nav style="margin-bottom: 0.5rem;">
+    <nav>
       <a href="/my-registrations">My Registrations</a>
       <a id="organizer-link" href="/organizer" hidden>Organizer</a>
     </nav>
-    <div id="error-container" role="alert" style="color: red; margin-bottom: 0.5rem;"></div>
+    <div id="error-container" role="alert" class="message-error"></div>
     <button id="logout-btn">Sign Out</button>
   </header>
   <main class="container">
     <h2>Upcoming Events</h2>
-    <div id="events-status" aria-live="polite">Loading events...</div>
-    <div id="events-error-container" role="alert" style="color: red; margin-bottom: 0.5rem; display: none;"></div>
-    <ul id="events-list" style="list-style: none; padding: 0;"></ul>
+    <div class="list-content">
+      <div id="events-status" aria-live="polite">Loading events...</div>
+      <div id="events-error-container" role="alert" class="message-error"></div>
+      <ul id="events-list" class="event-list"></ul>
+    </div>
   </main>
   <script>
     const logoutBtn = document.getElementById('logout-btn');
@@ -96,10 +98,7 @@
 
         for (const ev of events) {
           const li = document.createElement('li');
-          li.style.border = '1px solid #ccc';
-          li.style.padding = '1rem';
-          li.style.marginBottom = '1rem';
-          li.style.borderRadius = '4px';
+          li.className = 'event-card';
 
           const titleEl = document.createElement('h3');
           titleEl.textContent = ev.title;

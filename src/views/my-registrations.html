@@ -10,8 +10,8 @@
 <body>
   <header>
     <h1>ClubEvents</h1>
-    <div id="error-container" role="alert" style="color: red; margin-bottom: 0.5rem;"></div>
-    <nav style="margin-bottom: 0.5rem;">
+    <div id="error-container" role="alert" class="message-error"></div>
+    <nav>
       <a href="/events">Upcoming Events</a>
       <a id="organizer-link" href="/organizer" hidden>Organizer</a>
     </nav>
@@ -19,9 +19,11 @@
   </header>
   <main class="container">
     <h2>My Registrations</h2>
-    <div id="registrations-status" aria-live="polite">Loading registrations...</div>
-    <div id="registrations-error-container" role="alert" style="color: red; margin-bottom: 0.5rem; display: none;"></div>
-    <ul id="registrations-list" style="list-style: none; padding: 0;"></ul>
+    <div class="list-content">
+      <div id="registrations-status" aria-live="polite">Loading registrations...</div>
+      <div id="registrations-error-container" role="alert" class="message-error"></div>
+      <ul id="registrations-list" class="event-list"></ul>
+    </div>
   </main>
   <script>
     const logoutBtn = document.getElementById('logout-btn');
@@ -64,8 +66,7 @@
           const link = document.createElement('a');
           link.href = '/events';
           link.textContent = 'Browse events';
-          link.style.display = 'block';
-          link.style.marginTop = '0.5rem';
+          link.className = 'action-link';
           registrationsStatus.appendChild(link);
           registrationsStatus.style.display = 'block';
           return;
@@ -75,10 +76,7 @@
 
         for (const reg of registrations) {
           const li = document.createElement('li');
-          li.style.border = '1px solid #ccc';
-          li.style.padding = '1rem';
-          li.style.marginBottom = '1rem';
-          li.style.borderRadius = '4px';
+          li.className = 'event-card';
 
           const titleEl = document.createElement('h3');
           titleEl.textContent = reg.title;

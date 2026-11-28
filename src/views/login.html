@@ -9,7 +9,7 @@
 <body>
   <main class="container">
     <h1>Sign In</h1>
-    <div id="error-container" role="alert" style="color: red; margin-bottom: 1rem;"></div>
+    <div id="error-container" role="alert" class="message-error"></div>
     <form id="login-form">
       <div class="form-group">
         <label for="email">Email</label>
@@ -21,7 +21,7 @@
       </div>
       <button type="submit" id="submit-btn">Sign In</button>
     </form>
-    <p><a href="/api/auth/google">Sign in with Google</a></p>
+    <p><a class="action-link" href="/api/auth/google">Sign in with Google</a></p>
     <p id="google-status" role="status"></p>
   </main>
   <script>
