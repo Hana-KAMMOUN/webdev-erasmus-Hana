@@ -3,9 +3,104 @@ const assert = require('node:assert');
 const http = require('node:http');
 const bcrypt = require('bcrypt');
 const { randomUUID } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const session = require('express-session');
 const { createTestPool } = require('../src/data/db');
 const { runMigrations } = require('../src/data/migrate');
 const { createApp } = require('../src/app');
+
+test('deployment routes serve the login page and report database health without a session', async () => {
+  let databaseAvailable = true;
+  const app = createApp({
+    secret: 'deployment-test-secret',
+    pool: {
+      async query(config) {
+        assert.strictEqual(config.text, 'SELECT 1');
+        if (!databaseAvailable) throw new Error('Database connection error');
+      }
+    }
+  });
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+
+  try {
+    const healthy = await fetch(origin + '/health');
+    assert.strictEqual(healthy.status, 200);
+    assert.strictEqual(healthy.headers.get('set-cookie'), null);
+    assert.strictEqual(healthy.headers.get('cache-control'), 'no-store');
+    assert.deepStrictEqual(await healthy.json(), { status: 'ok', db: 'ok' });
+
+    databaseAvailable = false;
+    const unavailable = await fetch(origin + '/health');
+    assert.strictEqual(unavailable.status, 503);
+    assert.deepStrictEqual(await unavailable.json(), { status: 'error', db: 'down' });
+
+    const root = await fetch(origin, { redirect: 'manual' });
+    assert.strictEqual(root.status, 302);
+    assert.strictEqual(root.headers.get('location'), '/login');
+    assert.strictEqual(root.headers.get('set-cookie'), null);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('startup rejects missing or invalid configuration without echoing values', () => {
+  const cases = [
+    [{}, 'Missing SESSION_SECRET'],
+    [{ SESSION_SECRET: 'test-only' }, 'requires POSTGRES_PASSWORD or DATABASE_URL'],
+    [{ SESSION_SECRET: 'test-only', DATABASE_URL: 'private-invalid-url' }, 'Invalid DATABASE_URL'],
+    [{ SESSION_SECRET: 'test-only', PORT: 'invalid-port-marker' }, 'Invalid PORT']
+  ];
+  for (const [env, expected] of cases) {
+    const result = spawnSync(process.execPath, [require.resolve('../src/server')], {
+      env, encoding: 'utf8', timeout: 5000
+    });
+    assert.strictEqual(result.status, 1);
+    assert.ok(result.stderr.includes(expected));
+    assert.doesNotMatch(result.stderr, /private-invalid-url|invalid-port-marker|test-only/);
+  }
+});
+
+test('HTTP errors return short JSON and log safe diagnostics', async () => {
+  const diagnostics = [];
+  const app = createApp({
+    pool: { query() {} },
+    sessionStore: new session.MemoryStore(),
+    secret: 'test-only',
+    googleClient: {
+      authorizationUrl() {
+        throw new Error('private-server-message');
+      }
+    },
+    logError: message => diagnostics.push(message)
+  });
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const json = { 'content-type': 'application/json' };
+
+  try {
+    const cases = [
+      ['/no-such-page', {}, 404, 'Page not found'],
+      ['/api/organizer/no-such-route', { method: 'POST', headers: json, body: '{}' }, 404, 'Page not found'],
+      ['/api/events/1/registrations', { method: 'POST', headers: json, body: '{"private-request-payload":' }, 400, 'Invalid JSON payload'],
+      ['/api/events/1/registrations', { method: 'POST', headers: json, body: '{}' }, 401, 'Authentication required'],
+      ['/api/auth/google', {}, 500, 'Internal server error']
+    ];
+    for (const [url, options, status, error] of cases) {
+      const response = await fetch(origin + url, options);
+      assert.strictEqual(response.status, status);
+      assert.deepStrictEqual(await response.json(), { error });
+    }
+    assert.strictEqual(diagnostics.length, 2);
+    assert.match(diagnostics[0], /^Invalid JSON payload\n/);
+    assert.match(diagnostics[1], /^Internal server error\n/);
+    assert.doesNotMatch(diagnostics.join('\n'), /private-request-payload|private-server-message/);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 
 function extractCookie(res, name) {
   const setCookieHeaders = res.headers.getSetCookie();

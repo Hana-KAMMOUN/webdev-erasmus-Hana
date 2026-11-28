@@ -228,11 +228,15 @@ test('getPool creates and reuses development pool with fake Pool', async () => {
 
   let poolInstancesCount = 0;
   const queriesReceived = [];
+  const registeredEvents = [];
 
   class FakePool {
     constructor(config) {
       poolInstancesCount++;
       this.config = config;
+    }
+    on(event, listener) {
+      registeredEvents.push({ event, listener });
     }
     async query(text, params) {
       queriesReceived.push({ text, params });
@@ -256,6 +260,8 @@ test('getPool creates and reuses development pool with fake Pool', async () => {
 
     const res1 = await db.query('SELECT 1', [123]);
     assert.strictEqual(poolInstancesCount, 1);
+    assert.strictEqual(registeredEvents[0].event, 'error');
+    assert.strictEqual(typeof registeredEvents[0].listener, 'function');
     assert.deepStrictEqual(queriesReceived[0], { text: 'SELECT 1', params: [123] });
 
     const res2 = await db.query('SELECT 2');

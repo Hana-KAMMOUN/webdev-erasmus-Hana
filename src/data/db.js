@@ -29,7 +29,11 @@ function getPool() {
   if (!cachedPool) {
     let devPoolConfig;
     if (process.env.DATABASE_URL) {
-      validatePostgresUrl(process.env.DATABASE_URL, 'clubevents');
+      try {
+        validatePostgresUrl(process.env.DATABASE_URL, 'clubevents');
+      } catch {
+        throw new Error('Invalid DATABASE_URL: expected a PostgreSQL URL for clubevents.');
+      }
       devPoolConfig = { connectionString: process.env.DATABASE_URL };
     } else {
       if (!process.env.POSTGRES_PASSWORD) {
@@ -43,7 +47,10 @@ function getPool() {
         database: 'clubevents'
       };
     }
-    cachedPool = new Pool(devPoolConfig);
+    cachedPool = new Pool({ ...devPoolConfig, connectionTimeoutMillis: 3000 });
+    cachedPool.on('error', () => {
+      console.error('An idle database connection was lost.');
+    });
   }
   return cachedPool;
 }
@@ -77,9 +84,15 @@ async function query(text, params) {
   return getPool().query(text, params);
 }
 
+async function checkDatabase(db) {
+  await db.query({ text: 'SELECT 1', query_timeout: 2000 });
+}
+
 module.exports = {
   pool,
+  getPool,
   query,
   createTestPool,
-  validatePostgresUrl
+  validatePostgresUrl,
+  checkDatabase
 };

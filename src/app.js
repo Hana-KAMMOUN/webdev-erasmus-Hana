@@ -9,6 +9,7 @@ const { getUpcomingEvents, registerForEvent, cancelRegistration } = require('./s
 const { beginGoogleSignIn, finishGoogleSignIn } = require('./services/google-auth');
 const { suggestEventText } = require('./services/event-suggestion');
 const organizer = require('./services/organizer');
+const { checkDatabase } = require('./data/db');
 
 function createApp(options = {}) {
   const {
@@ -18,7 +19,8 @@ function createApp(options = {}) {
     secureCookies = false,
     trustProxy = false,
     googleClient = null,
-    eventModel = null
+    eventModel = null,
+    logError = console.error
   } = options;
 
   if (!pool || typeof pool.query !== 'function') {
@@ -33,6 +35,18 @@ function createApp(options = {}) {
   if (trustProxy) {
     app.set('trust proxy', 1);
   }
+
+  app.get('/health', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      await checkDatabase(pool);
+      return res.json({ status: 'ok', db: 'ok' });
+    } catch {
+      return res.status(503).json({ status: 'error', db: 'down' });
+    }
+  });
+
+  app.get('/', (req, res) => res.redirect('/login'));
 
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
@@ -60,29 +74,20 @@ function createApp(options = {}) {
     }
   }));
 
-  // Require authentication for event registration POST and DELETE before CSRF protection
-  app.post('/api/events/:eventId/registrations', requireAuth);
-  app.delete('/api/registrations/:registrationId', requireAuth);
-
-  app.use('/api/organizer', (req, res, next) => {
-    if (!req.session?.userId) return res.status(401).json({ error: 'Authentication required' });
-    next();
-  });
-
-  // CSRF protection middleware
-  app.use((req, res, next) => {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-      if (!req.session.csrfToken) {
-        req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-      }
-      return next();
+  function initializeCsrf(req, res, next) {
+    if (!req.session.csrfToken) {
+      req.session.csrfToken = crypto.randomBytes(32).toString('hex');
     }
+    next();
+  }
+
+  function requireCsrf(req, res, next) {
     const clientToken = req.headers['x-csrf-token'] || (req.body && req.body._csrf);
     if (!clientToken || clientToken !== req.session.csrfToken) {
       return res.status(403).json({ error: 'Invalid or missing CSRF token' });
     }
     next();
-  });
+  }
 
   // Auth middleware
   function requireAuth(req, res, next) {
@@ -96,7 +101,7 @@ function createApp(options = {}) {
   }
 
   // Routes
-  app.get('/login', (req, res, next) => {
+  app.get('/login', initializeCsrf, (req, res, next) => {
     if (req.session && req.session.userId) {
       return res.redirect('/events');
     }
@@ -105,13 +110,13 @@ function createApp(options = {}) {
     });
   });
 
-  app.get('/events', requireAuth, (req, res, next) => {
+  app.get('/events', requireAuth, initializeCsrf, (req, res, next) => {
     res.sendFile(path.join(__dirname, 'views/events.html'), (err) => {
       if (err) next(err);
     });
   });
 
-  app.get('/my-registrations', requireAuth, (req, res, next) => {
+  app.get('/my-registrations', requireAuth, initializeCsrf, (req, res, next) => {
     res.sendFile(path.join(__dirname, 'views/my-registrations.html'), (err) => {
       if (err) next(err);
     });
@@ -128,7 +133,7 @@ function createApp(options = {}) {
     res.json({ csrfToken: req.session.csrfToken });
   });
 
-  app.post('/api/auth/login', async (req, res, next) => {
+  app.post('/api/auth/login', requireCsrf, async (req, res, next) => {
     try {
       const { email, password } = req.body || {};
       const user = await authenticateUser(email, password, pool);
@@ -181,7 +186,7 @@ function createApp(options = {}) {
     res.redirect('/events');
   });
 
-  app.post('/api/auth/logout', (req, res, next) => {
+  app.post('/api/auth/logout', requireCsrf, (req, res, next) => {
     req.session.destroy((err) => {
       if (err) return next(err);
       res.clearCookie('connect.sid');
@@ -200,7 +205,7 @@ function createApp(options = {}) {
     }
   });
 
-  app.post('/api/events/:eventId/registrations', async (req, res, next) => {
+  app.post('/api/events/:eventId/registrations', requireAuth, requireCsrf, async (req, res, next) => {
     try {
       const eventIdStr = req.params.eventId;
       if (!/^\d+$/.test(eventIdStr)) {
@@ -229,7 +234,7 @@ function createApp(options = {}) {
     }
   });
 
-  app.delete('/api/registrations/:registrationId', async (req, res, next) => {
+  app.delete('/api/registrations/:registrationId', requireAuth, requireCsrf, async (req, res, next) => {
     try {
       const regIdStr = req.params.registrationId;
       if (!/^\d+$/.test(regIdStr)) {
@@ -285,49 +290,59 @@ function createApp(options = {}) {
       if (error) next(error);
     });
   }));
-  app.get('/api/organizer/events', organizerRoute(async (req, res, userId) => {
+  app.get('/api/organizer/events', requireAuth, organizerRoute(async (req, res, userId) => {
     res.json(await organizer.listEvents(pool, userId));
   }));
-  app.post('/api/organizer/events', organizerRoute(async (req, res, userId) => {
+  app.post('/api/organizer/events', requireAuth, requireCsrf, organizerRoute(async (req, res, userId) => {
     res.status(201).json(await organizer.createEvent(pool, userId, req.body));
   }));
-  app.patch('/api/organizer/events/:eventId', organizerRoute(async (req, res, userId, eventId) => {
+  app.patch('/api/organizer/events/:eventId', requireAuth, requireCsrf, organizerRoute(async (req, res, userId, eventId) => {
     res.json(await organizer.editEvent(pool, userId, eventId, req.body));
   }));
-  app.get('/api/organizer/events/:eventId/attendees', organizerRoute(async (req, res, userId, eventId) => {
+  app.get('/api/organizer/events/:eventId/attendees', requireAuth, organizerRoute(async (req, res, userId, eventId) => {
     res.json(await organizer.listAttendees(pool, userId, eventId));
   }));
 
-  app.post('/api/organizer/suggestion', organizerRoute(async (req, res, userId) => {
+  app.post('/api/organizer/suggestion', requireAuth, requireCsrf, organizerRoute(async (req, res, userId) => {
     res.json(await suggestEventText(pool, userId, eventModel, req.body?.description));
   }));
 
-  // Final error handler
-  app.use((err, req, res, next) => {
+  app.use((req, res) => res.status(404).json({ error: 'Page not found' }));
+
+  app.use((err, req, res, _next) => {
     if (res.headersSent) {
-      return next(err);
+      logError('HTTP response interrupted after headers were sent.');
+      return res.destroy();
     }
-    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    if (err.type === 'entity.parse.failed') {
+      logHttpError('Invalid JSON payload', err, logError);
       return res.status(400).json({ error: 'Invalid JSON payload' });
     }
     if (err.code === 'ENOENT' || (err.message && err.message.includes('ENOENT'))) {
       return res.status(404).json({ error: 'Page not found' });
     }
-    const status = err.status || err.statusCode || 500;
-    let message = 'Internal server error';
-    if (status === 400) {
-      message = 'Invalid request';
-    } else if (status === 413) {
-      message = 'Request too large';
-    } else if (status === 415) {
-      message = 'Unsupported content type';
-    } else if (status === 404) {
-      message = 'Page not found';
-    }
+    const reportedStatus = err.status ?? err.statusCode;
+    const status = Number.isInteger(reportedStatus) && reportedStatus >= 400 && reportedStatus < 500
+      ? reportedStatus : 500;
+    const message = {
+      404: 'Page not found',
+      413: 'Request too large',
+      415: 'Unsupported content type',
+      500: 'Internal server error'
+    }[status] ?? 'Invalid request';
+    logHttpError(message, err, logError);
     res.status(status).json({ error: message });
   });
 
   return app;
+}
+
+function logHttpError(message, error, logError) {
+  // Error messages and request data can include payloads, credentials or OAuth codes.
+  const frames = (error.stack ?? '').split('\n')
+    .filter(line => line.startsWith('    at '))
+    .flatMap(line => line.match(/(?:node:internal\/[\w/.-]+|\/(?:src|node_modules)\/[\w/.-]+):\d+:\d+(?=\)?$)/) ?? []);
+  logError([message, ...frames].join('\n'));
 }
 
 module.exports = { createApp };
