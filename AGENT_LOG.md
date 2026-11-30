@@ -217,4 +217,9 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 ## 2026-11-28 · User-reported health check with Docker running
 
 - The user repeated the local health check while `clubevents-tp4-check` was running. Codex inspected the screenshot. It shows `docker ps` reporting the container as up with `127.0.0.1:3000->3000/tcp`, followed by a request to `http://127.0.0.1:3000/health` that returned HTTP 200 and `{"status":"ok","db":"ok"}`. [Terminal evidence](docs/evidence/local/docker-running-health-200.png)
-- The running-container health check is complete. The manual database-outage check and Render checks remain pending.
+
+## 2026-11-30 · Student’s local manual check with an unreachable database destination
+
+- The student started the temporary Docker container `clubevents-tp4-db-outage` with an unreachable PostgreSQL destination on the container’s loopback interface. Codex inspected the terminal capture, which shows the container up with `127.0.0.1:32768->3000/tcp` and `GET /health` returning HTTP 503 with `{"status":"error","db":"down"}`. Curl reported 0.257516 seconds for that single local request. [Terminal capture](docs/evidence/local/docker-db-outage-health-503.png)
+- The student opened `/login` and submitted fictional credentials. Codex inspected the browser capture, which shows the sign-in form and the message “Unable to sign in. Please try again.” The browser evidence records the visible message. [Browser capture](docs/evidence/local/docker-db-outage-login.png)
+- The student reported stopping only the temporary container after the check.

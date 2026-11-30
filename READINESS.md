@@ -53,7 +53,11 @@ I created `TP4 Neon Verification` in the app and verified that it appeared as ID
 
 In a Codex-assisted Docker test, stopping a disposable PostgreSQL server caused `/health` to return 503 with `{"status":"error","db":"down"}` while the web process stayed up. An automated HTTP test simulated a server error and checked that the response and log omitted the private error text.
 
-The manual database-outage check still needs the response time and what the browser displays. On Render, repeat the HTTP error checks and inspect the logs. Record event ID 4 in the app and in Neon before and after an actual Render redeploy. For the deploy gate and rollback, collect the CI result, live commit SHA, deploy IDs, visible versions, recovery time, and final auto-deploy setting.
+**My local manual check (30 November 2026).** I started the temporary Docker container `clubevents-tp4-db-outage` with an unreachable PostgreSQL destination on the container’s loopback interface. Docker showed the container as up with host port 32768 forwarded to container port 3000. `GET /health` returned HTTP 503 with `{"status":"error","db":"down"}`. Curl measured 0.257516 seconds for this request. That measurement describes this single local request. [Terminal capture](docs/evidence/local/docker-db-outage-health-503.png)
+
+In the browser, `/login` displayed the sign-in form. After I submitted fictional credentials, the form displayed “Unable to sign in. Please try again.” My observation for the sign-in attempt was the visible message. I then stopped only the temporary container. [Browser capture](docs/evidence/local/docker-db-outage-login.png)
+
+On Render, repeat the HTTP error checks and inspect the logs. Record event ID 4 in the app and in Neon before and after an actual Render redeploy. For the deploy gate and rollback, collect the CI result, live commit SHA, deploy IDs, visible versions, recovery time, and final auto-deploy setting.
 
 ## 4. Four states of one screen
 
@@ -110,11 +114,10 @@ The personal architecture explanation is pending. Why is local MCP access enough
 
 **Remaining manual checks in order**
 
-1. Run the separate local database-outage check and record the health response, response time, and what the browser displays.
-2. Run the coverage demonstration on `tp4-coverage-demo`. Save the red threshold failure and green restoration, with the CI links and commit SHAs.
-3. Deploy the verified baseline to Render. Check the public URL, `/health`, the root redirect, and a signed-in flow. Record cold and warm response times and add the verified URL to `course.json`.
-4. Repeat the HTTP error checks, review the Render logs, and verify the HTTPS cookie attributes and Google sign-in. Check event ID 4 in the app and Neon before and after a Render redeploy.
-5. Capture the four states of My Registrations and its Network waterfall. Use a separate demo account to check registration ownership and confirm the owner can still cancel. Check the four screens at 380, 768, and 1280 px, test keyboard navigation and visible focus, measure contrast and target sizes in the browser, and record the results in [docs/UI.md](docs/UI.md).
-6. Test a live model suggestion, capture the fallback with the key disabled, and verify the restored setting.
-7. Exercise the Render deploy gate and rollback. Record the live versions, CI and deploy IDs, recovery time, final health response, and restored auto-deploy setting.
-8. Finish the rendering table, risk ranking, and personal architecture explanation using the evidence collected.
+1. Run the coverage demonstration on `tp4-coverage-demo`. Save the red threshold failure and green restoration, with the CI links and commit SHAs.
+2. Deploy the verified baseline to Render. Check the public URL, `/health`, the root redirect, and a signed-in flow. Record cold and warm response times and add the verified URL to `course.json`.
+3. Repeat the HTTP error checks, review the Render logs, and verify the HTTPS cookie attributes and Google sign-in. Check event ID 4 in the app and Neon before and after a Render redeploy.
+4. Capture the four states of My Registrations and its Network waterfall. Use a separate demo account to check registration ownership and confirm the owner can still cancel. Check the four screens at 380, 768, and 1280 px, test keyboard navigation and visible focus, measure contrast and target sizes in the browser, and record the results in [docs/UI.md](docs/UI.md).
+5. Test a live model suggestion, capture the fallback with the key disabled, and verify the restored setting.
+6. Exercise the Render deploy gate and rollback. Record the live versions, CI and deploy IDs, recovery time, final health response, and restored auto-deploy setting.
+7. Finish the rendering table, risk ranking, and personal architecture explanation using the evidence collected.
