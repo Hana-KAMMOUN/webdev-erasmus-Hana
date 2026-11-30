@@ -55,3 +55,11 @@ This checkpoint covers the separate course-alignment implementation turn, calcul
 The chat row uses the cumulative token counters and model metadata from the local Codex session record. This new chat began on 28 November, and the last counter included was recorded at 17:31:03.044 UTC on that date, during preparation of the three local commits. The figures exclude prior sessions and work after the cutoff. Cached input is part of the input total. The Codespaces chat is recorded once even though its local record uses the Codex TUI.
 
 Separate CLI measurements and credits are unavailable for 28 November. The ClubEvents tests used simulated providers, and no live ClubEvents Gemini request was reported for this date. The live Gemini suggestion reported on 27 November stays in its original entry. The hypothetical Gemini cost in the readiness report is an example based on list prices. Usage and actual charges for this checkpoint are unavailable beyond the recorded chat token counts.
+
+## TP4 local outage documentation and CI demonstration (2026-11-30)
+
+| Tool and model | Input tokens | Cached input tokens (included in input) | Output tokens | Recorded turn duration | Credits, estimated cost and actual charges |
+|---|---:|---:|---:|---|---|
+| Codex chat in Codespaces, `gpt-6.2-sol` | 1,765,562 | 1,723,904 | 6,002 | 7 min 20.982 s | Unavailable |
+
+These are the cumulative counters from the separate 30 November chat through its second completed turn, at 17:18:19.552 UTC. The two recorded turn durations were 52.121 s and 388.861 s. The row counts that chat once and excludes the 28 November chat and the later screenshot review and documentation turn. The coverage demonstration used simulated providers. No live ClubEvents Gemini request was made during the demonstration.

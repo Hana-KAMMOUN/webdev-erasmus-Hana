@@ -10,6 +10,13 @@ In the Codex-assisted Docker smoke test on 27 November 2026, `/` redirected to `
 
 **Automated verification (27 November 2026).** `npm test` passed 42 tests. Both passes of `npm run coverage` also passed 42 tests. Service coverage was 100% for lines, branches, and functions, with 92.85% overall line coverage. `node mcp-server/check.mjs -- npm run --silent mcp` passed 12/12 checks. The 28 November baseline rerun on local `clubevents_test` passed the same coverage gates and MCP checks. [Verification log](AGENT_LOG.md#2026-11-27--tp4-alignment-with-the-full-course-instructions)
 
+
+**Coverage gate demonstration (30 November 2026).** On `tp4-coverage-demo`, commit `fb0e8e348c8e146dfff0d03c535d8b637212d5da` temporarily skipped the combined provider/MCP integration test. The coverage job reported 41 tests passed, 1 skipped, and 0 failed. It exited with status 1 because service line coverage (74.53%) and function coverage (79.17%) fell below the 100% threshold. [Red run](https://github.com/Hana-KAMMOUN/webdev-erasmus-Hana/actions/runs/46471065171) · [Coverage log](https://github.com/Hana-KAMMOUN/webdev-erasmus-Hana/actions/runs/46471065171/job/142032729432) · [Run screenshot](docs/evidence/ci/coverage-red-summary.png) · [Coverage output screenshot](docs/evidence/ci/coverage-red-threshold.png)
+
+Commit `509ec0ef53c9a62350b5eb6167505b88c943f808` reverted the temporary skip. Both local coverage passes ran all 42 tests successfully. Service coverage returned to 100% for lines, branches, and functions, and overall line coverage returned to 92.85%. GitHub Actions passed **Node tests**, **Node coverage**, and **Docker image builds**. [Green run](https://github.com/Hana-KAMMOUN/webdev-erasmus-Hana/actions/runs/46471555395) · [Run screenshot](docs/evidence/ci/coverage-green-summary.png) · [Coverage job screenshot](docs/evidence/ci/coverage-green-report.png) · [Tests and Docker screenshot](docs/evidence/ci/coverage-green-tests-docker.png)
+
+The Render deployment gate still needs a live check. After enabling **After CI Checks Pass**, record the active SHA and verify that a failing commit on the linked branch leaves that SHA live and creates no deployment.
+
 The Render check is pending. Record the public HTTPS URL in `course.json` after checking `/health`, the root redirect, and a signed-in flow. Record cold and warm response times from that deployment. [Deployment walkthrough](docs/DEPLOYMENT.md)
 
 ## 2. Environment variables
@@ -114,10 +121,9 @@ The personal architecture explanation is pending. Why is local MCP access enough
 
 **Remaining manual checks in order**
 
-1. Run the coverage demonstration on `tp4-coverage-demo`. Save the red threshold failure and green restoration, with the CI links and commit SHAs.
-2. Deploy the verified baseline to Render. Check the public URL, `/health`, the root redirect, and a signed-in flow. Record cold and warm response times and add the verified URL to `course.json`.
-3. Repeat the HTTP error checks, review the Render logs, and verify the HTTPS cookie attributes and Google sign-in. Check event ID 4 in the app and Neon before and after a Render redeploy.
-4. Capture the four states of My Registrations and its Network waterfall. Use a separate demo account to check registration ownership and confirm the owner can still cancel. Check the four screens at 380, 768, and 1280 px, test keyboard navigation and visible focus, measure contrast and target sizes in the browser, and record the results in [docs/UI.md](docs/UI.md).
-5. Test a live model suggestion, capture the fallback with the key disabled, and verify the restored setting.
-6. Exercise the Render deploy gate and rollback. Record the live versions, CI and deploy IDs, recovery time, final health response, and restored auto-deploy setting.
-7. Finish the rendering table, risk ranking, and personal architecture explanation using the evidence collected.
+1. Deploy the verified baseline to Render. Check the public URL, `/health`, the root redirect, and a signed-in flow. Record cold and warm response times and add the verified URL to `course.json`.
+2. Repeat the HTTP error checks, review the Render logs, and verify the HTTPS cookie attributes and Google sign-in. Check event ID 4 in the app and Neon before and after a Render redeploy.
+3. Capture the four states of My Registrations and its Network waterfall. Use a separate demo account to check registration ownership and confirm the owner can still cancel. Check the four screens at 380, 768, and 1280 px, test keyboard navigation and visible focus, measure contrast and target sizes in the browser, and record the results in [docs/UI.md](docs/UI.md).
+4. Test a live model suggestion, capture the fallback with the key disabled, and verify the restored setting.
+5. Exercise the Render deploy gate and rollback. Record the live versions, CI and deploy IDs, recovery time, final health response, and restored auto-deploy setting.
+6. Finish the rendering table, risk ranking, and personal architecture explanation using the evidence collected.
