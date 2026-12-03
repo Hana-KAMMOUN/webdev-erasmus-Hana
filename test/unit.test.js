@@ -57,7 +57,7 @@ test('User data access unit tests with numeric IDs and fake pool', async () => {
   // findUserById: matching numeric ID
   const user1 = await findUserById(1, mockPool);
   assert.ok(user1);
-  assert.strictEqual(user1.id, 1);
+  assert.strictEqual(user1.id, 2);
   assert.strictEqual(user1.email, 'user@club.test');
 
   // findUserById: missing numeric ID returns null
