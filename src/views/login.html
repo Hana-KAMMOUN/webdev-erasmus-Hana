@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <main class="container">
+  <main class="container sign-in">
     <h1>Sign In</h1>
     <div id="error-container" role="alert" class="message-error"></div>
     <form id="login-form">
@@ -22,7 +22,7 @@
       <button type="submit" id="submit-btn">Sign In</button>
     </form>
     <p><a class="action-link" href="/api/auth/google">Sign in with Google</a></p>
-    <p id="google-status" role="status"></p>
+    <p id="google-status" class="message-error" role="status"></p>
   </main>
   <script>
     const googleStatus = new URLSearchParams(window.location.search).get('google');

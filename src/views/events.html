@@ -15,12 +15,12 @@
       <a id="organizer-link" href="/organizer" hidden>Organizer</a>
     </nav>
     <div id="error-container" role="alert" class="message-error"></div>
-    <button id="logout-btn">Sign Out</button>
+    <button id="logout-btn" class="button-secondary">Sign Out</button>
   </header>
   <main class="container">
     <h2>Upcoming Events</h2>
     <div class="list-content">
-      <div id="events-status" aria-live="polite">Loading events...</div>
+      <div id="events-status" class="message-status" aria-live="polite">Loading events...</div>
       <div id="events-error-container" role="alert" class="message-error"></div>
       <ul id="events-list" class="event-list"></ul>
     </div>
@@ -35,6 +35,7 @@
 
     async function fetchEvents(isBackgroundRefresh = false, statusMessage = null) {
       if (!isBackgroundRefresh) {
+        eventsStatus.className = 'message-status';
         eventsStatus.textContent = 'Loading events...';
         eventsStatus.style.display = 'block';
       }
@@ -79,6 +80,7 @@
         eventsList.innerHTML = '';
 
         if (statusMessage) {
+          eventsStatus.className = 'message-success';
           eventsStatus.textContent = statusMessage;
           eventsStatus.style.display = 'block';
         } else {
@@ -87,9 +89,11 @@
 
         if (events.length === 0) {
           if (statusMessage) {
+            eventsStatus.className = 'message-success';
             eventsStatus.textContent = statusMessage + ' No upcoming events.';
             eventsStatus.style.display = 'block';
           } else {
+            eventsStatus.className = 'message-status';
             eventsStatus.textContent = 'No upcoming events.';
             eventsStatus.style.display = 'block';
           }
@@ -158,6 +162,7 @@
                   return;
                 }
                 if (regRes.status === 201) {
+                  eventsStatus.className = 'message-success';
                   eventsStatus.textContent = 'Registration confirmed.';
                   eventsStatus.style.display = 'block';
                   await fetchEvents(true, 'Registration confirmed.');
@@ -180,6 +185,7 @@
       } catch (err) {
         eventsList.innerHTML = '';
         if (isBackgroundRefresh) {
+          eventsStatus.className = 'message-success';
           eventsStatus.textContent = 'Registration confirmed.';
           eventsStatus.style.display = 'block';
 
