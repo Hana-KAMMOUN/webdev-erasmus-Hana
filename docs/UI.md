@@ -182,6 +182,22 @@ Entries such as `FloatingActionButton.js` and the AdobeClean fonts suggest brows
 
 Retain **TP4 UI Evidence Workshop** on Render. If a later exercise creates a new test registration for it, cancel that registration and verify that the workshop is still listed with 3 available places. The waterfall above uses the empty list already shown after cancellation.
 
+### Render demonstration events updated on 14 December 2026
+
+The student approved the following demonstration content. Codex used **Organizer → My events → Edit** on Render to update the three existing event records. Times are in Europe/Paris. The venues are fictional for this demonstration and have no actual bookings.
+
+| ID | Previous title | New title | Start in Paris | Venue | Capacity and available places at verification |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Welcome Social | Erasmus Welcome & Campus Mixer | 28 January 2027, 18:00 | Student Union Hall A | 50 of 50 |
+| 2 | Web Dev Workshop | Build Your First Portfolio Website | 11 February 2027, 17:30 | Computer Lab 3 | 24 of 24 |
+| 3 | Weekend Hackathon | Campus Challenge Hack Day | 27 February 2027, 10:00 | Innovation Center | 40 of 40 |
+
+- **Erasmus Welcome & Campus Mixer** invites exchange students to meet local buddies, get first-week tips and join icebreakers over snacks.
+- **Build Your First Portfolio Website** offers a guided HTML and CSS lab for beginners, with either a personal laptop or a lab computer.
+- **Campus Challenge Hack Day** brings local and exchange students together to prototype solutions to campus problems and give short demos.
+
+Chromium verified the saved values against Organizer, then checked the descriptions, venues and available places displayed on Upcoming Events. The attendee lists were unchanged for all five events. The technical TP4 records **TP4 Neon Verification** (ID 4) and **TP4 UI Evidence Workshop** (ID 5) were unchanged. ID 4 remains past, and ID 5 remains visible with three available places. The historical TP4 captures keep the event names and dates that were current when those tests took place.
+
 ### Local CSS refresh
 
 Chromium headless loaded the four repository templates and their actual scripts and stylesheet through a temporary loopback server with simulated API responses. At 380 × 800, 768 × 800 and 1280 × 800, the tested views had no horizontal overflow. Visible buttons, form fields and links in the populated views measured at least 44 × 44 CSS pixels, and the first Tab stop on each page had a visible 3 px outline. Organizer’s Edit and Attendees actions had an 8 px gap. Edit prefilled the form and Cancel editing returned it to Create event. My Registrations showed loading, empty and error states and recovered through Retry at each width.

@@ -394,3 +394,8 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 - The student confirmed the risk order: protection and restoration of data, waiting after inactivity, and Google linking to an existing account.
 - The student confirmed that the browser remains the club’s main interface and that a local MCP client is sufficient for this exercise. Both interfaces use the same service, which checks that the registration belongs to the signed-in account before allowing cancellation.
 - The student supplied the Organizer screenshot showing **Generating suggestion...** in the local Codespace preview on port 3001. The capture records the visible loading state. Historical Render evidence remains separate. [Local screenshot](docs/ui/gemini-loading.png)
+
+## 2026-12-14 · Render demonstration event refresh
+
+- The student approved the exact titles, descriptions, dates in Paris time, fictional venues and capacities for events 1–3. Codex used their existing Organizer edit forms on Render and verified each saved record under its original ID.
+- Chromium verified the three Upcoming Events cards with 50, 24 and 40 available places. Organizer returned the same attendee lists before and after and the same records for technical TP4 events 4 and 5. The historical TP4 screenshots and observations were preserved. [Demonstration event details](docs/UI.md#render-demonstration-events-updated-on-14-december-2026)
