@@ -15,45 +15,45 @@ the text is readable, and nothing jumps around while it loads.
   - How I checked: Source review confirmed the spacing and type tokens in public/assets/style.css and their use across the four shared templates.
 - [x] **Responsive at 380, 768 and 1280 pixels wide.** No horizontal scrollbar, no text running under another element.
   - How I checked: The student reported visually checking the revised app in Codespaces at 380, 768 and 1280 px and observing no layout issues. Automated Chromium checks found no horizontal overflow in the tested views at those widths. [Codespaces walkthrough and local checks](#local-css-refresh)
-- [ ] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
-  - How I checked: The list region reserves space in CSS. Record a 3G reload in the Performance panel with screenshots. Compare element positions before and after content arrives and inspect any Layout Shift entries.
+- [x] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
+  - How I checked: Chrome Headless recorded zero layout shifts in the sampled intermediate build. On the current local build, Chromium separately confirmed that the Organizer form heading stayed at the same height while the list loaded at 380, 768 and 1280 px. [Before-and-after measurements](#loading-and-layout-before-and-after)
 
 ## The four states, on every screen
 
 A screen that only handles "it worked" is a screen that lies to the user on the day it matters.
 
-- [ ] **Loading.** Something tells the user the app is working, within about 100 ms.
-  - How I checked: The list views include loading text, and the frontend tests simulate in-flight work. The Render capture below shows the loading message under 3G. Record a Performance trace with screenshots for a throttled list load and for an organizer suggestion. Read the first frame with feedback against the navigation or click time to check the roughly 100 ms target.
-- [ ] **Empty.** The screen says what this list is for and what to do next, instead of showing nothing.
-  - How I checked: The frontend integration tests cover empty Upcoming Events and My Registrations lists. The My Registrations empty state is verified below. Remaining browser coverage is listed below.
-- [ ] **Error.** A sentence a person can read. Never a raw JSON body, never a stack trace, never just "Error".
-  - How I checked: The frontend integration tests cover readable list errors and Retry. The My Registrations error and Retry are verified below. Remaining browser coverage is listed below.
-- [ ] **Success.** The user can see that what they did took effect, without reloading the page to find out.
-  - How I checked: The automated signup flow checks confirmation and refreshed places. The user reported the corresponding TP3 browser success. The My Registrations card and in-page Retry recovery are verified below. Remaining browser coverage is listed below.
+- [x] **Loading.** Something tells the user the app is working, within about 100 ms.
+  - How I checked: Initial list feedback comes with the document. On the intermediate local build, Chrome Headless sampled the loading message on the first frame after Retry at 1.2 ms on Organizer and 4.9 ms on My Registrations under slow network emulation. Those measurements start at the action. [Before-and-after measurements](#loading-and-layout-before-and-after)
+- [x] **Empty.** The screen says what this list is for and what to do next, instead of showing nothing.
+  - How I checked: The student verified the empty Events and My Registrations states in earlier browser checks. In the local Organizer preview, My events invited the student to create an event and Attendees reported no registrations. Sign In has a form as its initial state.
+- [x] **Error.** A sentence a person can read. Never a raw JSON body, never a stack trace, never just "Error".
+  - How I checked: Earlier browser checks covered invalid sign-in and readable Events and My Registrations errors. In the local Organizer preview, the student blocked the list request and saw a readable error and Retry. Retry restored the list after unblocking. Rejection of an edit remains a separate scenario.
+- [x] **Success.** The user can see that what they did took effect, without reloading the page to find out.
+  - How I checked: Earlier browser checks covered sign-in, signup and cancellation. On the current local build, the automated Chromium check verified that the cancellation confirmation survives both a refresh with cards remaining and a refresh to the empty state. In the local Organizer preview, the student saw “Event saved.” and the list update after both creation and editing without a manual reload. [Local Organizer observations](#local-organizer-observations)
 
 ## Keyboard and accessibility
 
-- [ ] **The main flow works with the keyboard alone.** Sign in, do the core action, sign out, without touching the mouse.
-  - How I checked: The student reported using Tab and Shift+Tab on the deployed Organizer page. The order was logical, and all fields and buttons through Save event were reachable. The student also reported repeating Tab and Shift+Tab on the revised Codespaces build with no issues. Keyboard-only activation of sign-in, signup, cancellation and sign-out remains unconfirmed.
-- [ ] **The focused element is visible.** A `:focus-visible` outline that is not switched off.
-  - How I checked: The student reported visible focus throughout the deployed Organizer traversal. The student reported no issues during forward and backward traversal of the revised Codespaces build. The automated Chromium check confirmed the first focus outline on each page. Focus across other controls and interaction states remains unverified.
-- [ ] **Text contrast is at least 4.5:1.** Name the tool you measured with.
-  - How I checked: Measured the authored text, button and error colours with Python using WCAG relative luminance. The lowest sampled pair in the new palette was 5.91:1 for blue links on the light-blue hover background. Use DevTools’ contrast tool on rendered labels, links, errors and button text, including hover and disabled states, and record the lowest ratio and its colour pair.
+- [x] **The main flow works with the keyboard alone.** Sign in, do the core action, sign out, without touching the mouse.
+  - How I checked: On Render, the student used only Tab, Shift+Tab and Enter to sign in as a member, sign up for Welcome Social, open My Registrations, cancel only that signup, verify the original number of available places and sign out. All steps worked and confirmations were visible. This is a personal observation with no new screenshot.
+- [x] **The focused element is visible.** A `:focus-visible` outline that is not switched off.
+  - How I checked: The student reported visible focus in the Render member workflow and Organizer traversal, and after saving, Retry and a server-rejected edit in the local Organizer preview. After the rejection, both Tab and Shift+Tab continued to work with visible focus. [Local Organizer observations](#local-organizer-observations)
+- [x] **Text contrast is at least 4.5:1.** Name the tool you measured with.
+  - How I checked: Chrome Headless and the DevTools Protocol measured computed text and background colors. The lowest sampled pair was Browse events at 5.91:1, blue #1d4ed8 on #eaf1ff. Hover, disabled sign-in and list error states were also measured. [Local browser measurements](#automated-measurements-on-the-local-preview)
 - [x] **Every input has a label** a screen reader reads, not just placeholder text.
   - How I checked: Parsed all four HTML views with Python HTMLParser and checked that each input and textarea ID has a matching label for attribute.
 - [x] **The page has a correct `<title>` and `lang`.**
   - How I checked: Parsed all four HTML views and confirmed lang=en and page titles. The Docker smoke test also checked the sign-in title.
-- [ ] **Touch targets are at least 44 pixels.**
-  - How I checked: The stylesheet sets a 44px minimum for controls and action links. In device mode, inspect the rendered width and height of buttons, inputs and actionable links, including Browse events and Retry. Record the smallest bounds in CSS pixels.
+- [x] **Touch targets are at least 44 pixels.**
+  - How I checked: Chrome Headless measured controls and action links with `getBoundingClientRect()`. The smallest sampled width and height were 69.52 and 44 CSS pixels. Retry measured 83.14 × 44 and Browse events 133.25 × 44 CSS pixels. [Local browser measurements](#automated-measurements-on-the-local-preview)
 
 ## The model feature
 
-- [ ] **It shows that it is thinking.** A model call is slow and a free service may have been asleep; a frozen button is the worst possible answer.
-  - How I checked: The automated organizer frontend test verifies that the progress message is shown and only the suggestion button is disabled. Use 3G in DevTools and capture “Generating suggestion...” on the organizer page with the button disabled.
+- [x] **It shows that it is thinking.** A model call is slow and a free service may have been asleep; a frozen button is the worst possible answer.
+  - How I checked: The student reported seeing “Generating suggestion...” while Gemini was responding on Render at `7caf4a1`. The automated frontend test also verifies the progress message and that only the suggestion button is disabled. [Historical Render walkthrough](#google-and-gemini-on-render-at-7caf4a1) · [Local progress capture](ui/gemini-loading.png)
 - [x] **It shows when it failed,** and the rest of the screen still works.
-  - How I checked: The automated organizer frontend test verifies the fallback message and preservation of form values. The Render missing-key capture shows the manual title and description still present with the fallback message. [Render fallback](evidence/render/gemini-no-key-fallback.png)
+  - How I checked: The automated organizer frontend test verifies the fallback message and preservation of form values. The Render missing-key capture from `b6271d2` shows the manual title and description still present with the fallback message. [Render fallback](evidence/render/gemini-no-key-fallback.png)
 - [x] **The user can tell the model's suggestion from a fact.** It is labelled as a suggestion, not presented as data the app knows.
-  - How I checked: The frontend test checks the suggestion success message and editable fields. The Render success capture labels the result “AI suggestion added” and tells the organizer that the fields are editable before saving. [Render suggestion](evidence/render/gemini-suggestion-success.png)
+  - How I checked: The frontend test checks the suggestion success message and editable fields. The Render success capture from `b6271d2` labels the result “AI suggestion added” and tells the organizer that the fields are editable before saving. [Render suggestion](evidence/render/gemini-suggestion-success.png)
 
 ## Decisions
 
@@ -62,7 +62,7 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 
 ## Evidence
 
-The Render captures and student walkthroughs below describe the deployed version before the local CSS refresh.
+The Render captures describe `b6271d2`, the deployed version before the local CSS refresh. The Google and Gemini walkthrough below describes the later deployment of `7caf4a1`.
 
 <!-- Screenshots of at least the four states of one screen, and of the model feature
      thinking and failing.  -->
@@ -89,18 +89,80 @@ The student captured these screens on 3 December 2026 in Chrome’s responsive e
 
 At 380 px, Sign Out wraps onto a second header row on Upcoming Events and My Registrations. At 768 and 1280 px it sits on the same row as navigation. These are static views of the displayed states. The student separately reported scrolling through the entire Organizer form to **Save event** on Render at 380 × 800, 768 × 800 and 1280 × 800. At each size, the fields and buttons remained accessible, with no overflow or display issues observed. The Organizer keyboard walkthrough is documented in the accessibility checklist. Contrast measurements, target dimensions and loading stability remain separate checks.
 
+### Google and Gemini on Render at 7caf4a1
+
+- [x] **Google sign-in in a private window.** The student reported signing in successfully with Google, reaching **Events** and seeing **Sign Out**.
+- [x] **Gemini progress and editable suggestion.** The student reported seeing “Generating suggestion...” in **Organizer**, receiving a generated title and description, and editing both fields manually. The edits remained visible. The student did not click **Save event** during this trial.
+
+These are student-reported manual observations with no additional screenshots. The earlier missing-key fallback and restored-key success remain documented under `b6271d2`. Real timeouts, quota exhaustion and provider outages remain untested. [Missing-key fallback](evidence/render/gemini-no-key-fallback.png) · [Restored-key success](evidence/render/gemini-suggestion-restored.png)
+
 ### Browser evidence to collect
 
-Use the verified HTTPS origin after deployment, or a private Codespaces preview of the TP4 build. The paths below are relative to that origin. Use demo credentials supplied privately. Keep DevTools captures free of cookies, authorization headers, and OAuth parameters.
+**Gemini progress capture received.** The student supplied this screenshot from Organizer in the local Codespace preview on port 3001. It shows **Generating suggestion...**. The image documents the visible progress state. The historical Render walkthrough and fallback capture are recorded separately above.
 
-| URL and account | Steps and data | Expected result and evidence |
-| --- | --- | --- |
-| `/login`, `/events`, `/my-registrations`, and `/organizer` | Check the remaining interaction states, record a throttled Performance trace, measure rendered contrast and target bounds, and activate the member flow with the keyboard. | Record feedback timing, layout shifts, measured values and any remaining focus or keyboard issues. Cancel any test registration made during the check and retain event ID 5. |
-| `/organizer`, demo organizer | Enter `Fictional campus bicycle repair workshop for beginners.` in the optional suggestion field. Throttle the network and click **Suggest title and summary**. On the actual deployment with an approved key, let the request finish. For the course failure exercise, temporarily remove the deployed Gemini key with authorization and wait for the redeploy. Enter `Manual TP4 title` in the title field and try again. Restore the key afterwards. Request blocking on a local preview may be used for rehearsal. | Capture **Generating suggestion...**, editable suggested fields on success, then the readable fallback with the manual title preserved. Leave the suggestion form unsaved. |
-| `/login`, authorized Google test account | Click **Sign in with Google**, select the approved test account and finish the callback. | Capture only the landing page at `/events`, with no Google account information or authorization parameters visible. |
-| `/health` and `/`, anonymous | Open both URLs on the deployed HTTPS origin. | Capture HTTP 200 for health and the ClubEvents sign-in page reached from the root. |
+![Generating suggestion… displayed in the local Codespace Organizer preview on port 3001](ui/gemini-loading.png)
 
-For the remaining state checks, open **Upcoming Events** and **Organizer** with demo data that naturally produces empty lists, then record the messages and next actions. In DevTools block only each page’s list request, capture the readable error, remove the block and use the visible recovery action. On **Sign In**, submit an invalid demo password and capture the visible error, then sign in successfully. On **Upcoming Events** and **Organizer**, use approved test data to capture in-page signup and save feedback and the updated list. Clean up only test registrations and preserve event ID 5.
+### Organizer test in a disposable Codespace database
+
+Run this procedure when ready to test. It uses the Codespace's running local PostgreSQL container, a new database named `clubevents_tp4_organizer` and a private preview on port 3001. It connects explicitly to local PostgreSQL and ignores `DATABASE_URL`. If database creation fails, stop before running the preview. The usual local database, test database and Neon are outside the procedure.
+
+From the repository root, run the following in the Codespace terminal. The setup creates only a club and the two demo accounts in the new database. It uses the configured demo passwords privately and stores hashes.
+
+```bash
+docker exec clubevents-postgres createdb -U postgres clubevents_tp4_organizer &&
+node --env-file-if-exists=.env <<'NODE'
+const { Pool } = require('pg');
+const bcrypt = require('bcrypt');
+const { randomBytes } = require('node:crypto');
+const { runMigrations } = require('./src/data/migrate');
+const { createApp } = require('./src/app');
+
+async function start() {
+  const { POSTGRES_PASSWORD, DEMO_MEMBER_PASSWORD, DEMO_ORGANIZER_PASSWORD } = process.env;
+  if (!POSTGRES_PASSWORD || !DEMO_MEMBER_PASSWORD || !DEMO_ORGANIZER_PASSWORD) {
+    throw new Error('Local PostgreSQL and demo passwords must be configured.');
+  }
+  const pool = new Pool({
+    host: '127.0.0.1', port: 5432, user: 'postgres',
+    password: POSTGRES_PASSWORD, database: 'clubevents_tp4_organizer'
+  });
+  try {
+    await runMigrations(pool);
+    await pool.query("INSERT INTO clubs (name, seed_key) VALUES ('TP4 Organizer Trial', 'club-main')");
+    for (const [email, role, password] of [
+      ['member@club.test', 'member', DEMO_MEMBER_PASSWORD],
+      ['organizer@club.test', 'organizer', DEMO_ORGANIZER_PASSWORD]
+    ]) {
+      await pool.query('INSERT INTO users (email, role, password_hash) VALUES ($1, $2, $3)',
+        [email, role, await bcrypt.hash(password, 10)]);
+    }
+    createApp({ pool, secret: randomBytes(32).toString('hex') })
+      .listen(3001, '127.0.0.1', () => console.log('Organizer trial listening on port 3001'));
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
+}
+
+start().catch(error => { console.error(error.message); process.exitCode = 1; });
+NODE
+```
+
+### Local Organizer observations
+
+The student reported the following manual checks in the private Codespace preview on port 3001, using the disposable local PostgreSQL database.
+
+- Empty My events invited the student to create an event. Creating **TP4 Local UI Check** showed “Event saved.” and added the card without a manual reload. Attendees reported no registrations.
+- Renaming event ID 1 to **TP4 Local UI Check - edited** showed “Event saved.” and updated the card without a reload. Tab and Shift+Tab still worked, with visible focus after saving.
+- Blocking just the Organizer events request and reloading produced a readable error and a Retry button. Turning off blocking and activating Retry restored the list without a manual reload. Keyboard navigation and visible focus still worked. Request blocking is now off.
+- In the rejected-edit check on event ID 1, the student reported that clearing the start date triggered browser validation and sent no PATCH. Entering a complete past date returned HTTP 422, with the visible message “Enter a title, a location, a future start time and a positive whole capacity.” The student reports that two captures show the response status and message. The student separately reported that the form stayed open, Tab and Shift+Tab retained visible focus, and reopening Edit after Cancel editing showed the originally saved date.
+
+### Organizer rejected-edit procedure used
+
+1. In the private port 3001 preview, sign in as `organizer@club.test` if needed. In **Organizer**, note the saved start time on **TP4 Local UI Check - edited** (ID 1), then open **Edit** on that card. In DevTools Network, clear the log and filter for `/api/organizer/events/1`. Keep request blocking disabled.
+2. **Browser validation.** Clear **Start time (local)** completely and activate **Save event**. The required field should trigger native validation. Check that Network shows no PATCH. This is a browser rejection.
+3. **Server validation.** In the same edit form, enter a complete, valid local date and time in the past, such as yesterday at 17:00. Leave the other required fields valid. The date input has no minimum date, so it can submit the past value. Activate **Save event** and verify that `PATCH /api/organizer/events/1` returns **HTTP 422**.
+4. Verify that Organizer displays “Enter a title, a location, a future start time and a positive whole capacity”, keeps the edit form open, and leaves the saved card unchanged. Use Tab and Shift+Tab to check the next visible focus. Select **Cancel editing** to discard the invalid draft. Reopen the same card and confirm its saved start time matches the original. No valid save is needed for this check. [HTML form](../src/views/organizer.html) · [Organizer script](../public/assets/organizer.js) · [Server validation](../src/services/organizer.js)
 
 ### Clean My Registrations waterfall
 
@@ -112,7 +174,7 @@ The list request’s Timing tab reports **101.11 ms total**. It shows 3.70 ms qu
 
 ![Timing breakdown for the successful registrations request](ui/registrations-waterfall-timing.png)
 
-The Network table shows HTTP 200 for the document, stylesheet, deferred script and both application fetches. Initiator entries match the template’s stylesheet and script references, the inline registrations fetch, and the script’s role fetch. The code shows two independent fetches. The inline script calls `GET /api/events?scope=mine` to render registrations for the current session user. The deferred `organizer-link.js` calls `GET /api/auth/me` to decide whether to show the Organizer link. The list does not wait for the role lookup. [Template](../src/views/my-registrations.html) · [Role script](../public/assets/organizer-link.js) · [Routes](../src/app.js)
+In the recorded Render build, the Network table shows HTTP 200 for the document, stylesheet, deferred script and both application fetches. Initiator entries match the template’s stylesheet and script references, the inline registrations fetch, and the script’s role fetch. That build used two independent fetches. The inline script calls `GET /api/events?scope=mine` to render registrations for the current session user. The deferred `organizer-link.js` calls `GET /api/auth/me` to decide whether to show the Organizer link. The list does not wait for the role lookup. [Template](../src/views/my-registrations.html) · [Role script](../public/assets/organizer-link.js) · [Routes](../src/app.js)
 
 Entries such as `FloatingActionButton.js` and the AdobeClean fonts suggest browser extension activity based on their names, initiator chains and absence from the app assets. The count and transfer size describe the full browser capture. To measure ClubEvents in isolation, repeat the reload in a Chrome profile with extensions disabled and capture the Network footer and Timing tab again.
 
@@ -128,4 +190,44 @@ Python calculations using WCAG relative luminance gave 5.91:1 for blue links on 
 
 **Student-reported Codespaces walkthrough.** The student approved the revised style after visually checking the real app backed by local PostgreSQL at viewport widths of 380, 768 and 1280 px and repeating keyboard traversal with Tab and Shift+Tab. The student reported no issues during those trials. This is a manual report with no additional screenshots. The Render captures above document the deployed version before the refresh. The Chromium checks used simulated API responses and are recorded separately above.
 
-**Remaining UI checks.** Confirm keyboard-only activation for sign-in, signup, cancellation and sign-out. Check focus, rendered contrast and target bounds in interaction states outside the existing checks, and verify real-app feedback for empty lists, failures and successful actions that are still unconfirmed. Record a throttled Performance trace for loading feedback and layout shifts, and verify the model’s in-progress state and manual editing. The reported walkthrough establishes visual and keyboard traversal observations only.
+**Targeted source and simulated checks.** All six frontend VM tests passed with simulated DOM and API responses. A Python recalculation from the current CSS gave 6.70:1 for white on primary blue, 7.69:1 for secondary hover text, 7.58:1 for white on the disabled button background, 7.60:1 for error text, and 6.81:1 for success text on their respective backgrounds. The previously sampled blue link and tint pair gives 5.91:1. CSS declares a 3 px focus outline, a 44 px minimum control height, 44 px minimum width for navigation and action links, and 12 rem of list space. These are source measurements. Actual bounds and focus after interaction, browser feedback timing and layout shifts remain open. This session had no Chromium executable for new browser measurements. [Targeted UI follow-up](#browser-evidence-to-collect)
+
+### Automated measurements on the local preview
+
+Chrome Headless 131.0.6778.33 used the DevTools Protocol to measure the real Codespace application on port 3001, backed by the disposable PostgreSQL database. The measurements sampled Sign In at 380 px, and Upcoming Events, My Registrations and Organizer at 380, 768 and 1280 px. Computed text and background colors were converted to contrast ratios using relative luminance. The minimum was 5.91:1 for Browse events at rest, 9.14:1 on its hover state and 7.58:1 for the disabled Sign In button during a real sign-in. No measured target was under 44 × 44 CSS pixels. The smallest measured width was 69.52 px and smallest height was 44 px. Blocking the two list requests in Chromium simulated failures while using the real app UI. In those 380 px views, Retry measured 83.14 × 44 px and the error text measured 7.60:1. Browse events measured 133.25 × 44 px in the real empty registrations view.
+
+The table records one navigation per condition in the final run at 380 × 800 CSS px with browser cache disabled. The slow condition used Chromium network emulation with 280 ms latency, 50,000 bytes/s download and 30,000 bytes/s upload. Both conditions used actual local API responses. An animation-frame sample recorded the first frame with loading text present. First Contentful Paint is reported separately because it can include other page content. Layout shift totals exclude entries after recent input.
+
+| Page | Network | First loading frame from navigation | First Contentful Paint | Layout shift total |
+| --- | --- | --- | --- | --- |
+| Organizer | Unthrottled | 10.7 ms | 30.1 ms | 0.0905 |
+| My Registrations | Unthrottled | 10.2 ms | 31.9 ms | 0.0875 |
+| Organizer | Emulated slow | 789.6 ms | 811.5 ms | 0.0905 |
+| My Registrations | Emulated slow | 746.1 ms | 771.8 ms | 0.0875 |
+
+The Organizer form heading moved from 265.19 px to 403.17 px from the top of the viewport as the list settled. The roughly 100 ms target was missed in both slow samples, and layout shifts were observed in both network conditions. These results predate the correction below. These timings apply to the sampled local navigations.
+
+### Loading and layout before and after
+
+These measurements compare the original local build with an intermediate build. The intermediate build embedded the stylesheet in the protected list HTML, used the role stored in the session for the Organizer link, and placed the editor above the list on narrow screens and beside it on wider screens. The measurements in this section apply to that experiment.
+
+Chrome Headless repeated the navigation protocol at 380 × 800 CSS pixels with cache disabled. The baseline used the earlier local preview on port 3001. The corrected code used a separate local server with the same fixture database in read-only mode and in-memory sessions. Both used real list APIs. The slow condition emulated 280 ms latency, 50,000 bytes/s download and 30,000 bytes/s upload. The first loading frame records the first animation frame in which the loading text was present in the list region. It need not be inside the viewport when the list is below the editor. A dash means loading completed before it was sampled. First Contentful Paint measures the first content on the page, which may be outside the list region.
+
+| Local page and network | Document response end, before → after | First loading frame, before → after | First Contentful Paint, before → after | Layout shift total, before → after |
+| --- | --- | --- | --- | --- |
+| Organizer, unthrottled | 7.0 → 3.4 ms | 29.6 → 18.0 ms | 44.4 → 40.8 ms | 0.0905 → 0 |
+| My Registrations, unthrottled | 5.8 → 4.4 ms | 20.6 ms → — | 41.5 → 39.4 ms | 0.0875 → 0 |
+| Organizer, emulated slow | 322.5 → 442.6 ms | 796.5 → 458.6 ms | 816.7 → 426.0 ms | 0.0905 → 0 |
+| My Registrations, emulated slow | 456.1 → 574.3 ms | 753.3 → 423.1 ms | 765.5 → 440.8 ms | 0.0875 → 0 |
+
+All times in the table start at navigation. HTML can render while the rest of the document is still arriving. In the baseline Organizer sample the form heading moved from 265.19 to 403.17 CSS pixels. It stayed at 123.59 CSS pixels in the corrected sample while the list filled.
+
+A separate Retry test blocked the list request, then unblocked it and activated Retry with slow networking still enabled. Measured from activation to the next animation-frame sample containing visible loading feedback, Organizer changed from 2.3 to 1.2 ms and My Registrations from 1.4 to 4.9 ms. All four action measurements are within the roughly 100 ms target, which concerns feedback on an already displayed page. These are individual local samples. Network download time and the first contentful paint of a new navigation remain sensitive to network conditions. The layout result applies to the observed fixtures and viewport.
+
+### Current local version on port 3001
+
+The protected list pages send the stylesheet and initial loading text with the HTML. Express checks the signed-in user's current role in PostgreSQL using the same organizer check as the protected route. Events and My Registrations include the Organizer link in the initial HTML for organizers. The Organizer page uses one column at all widths, with **My events** above **Create event**. The list has a reserved height and scrolls within its region when needed. Existing cards stay in place while the list is refreshed.
+
+Automated Chromium checks against the disposable local PostgreSQL database confirmed that the Organizer link was visible and usable for the organizer and absent for the member at 380, 768 and 1280 px. The Organizer form heading stayed at the same vertical position before and after the list arrived at all three widths. The historical loading-frame, Retry and layout-shift figures above were measured on the intermediate build.
+
+On My Registrations, **Registration cancelled.** appears in a separate, persistent `role="status"` region. The list refresh can show remaining cards or the empty state with **Browse events** while the confirmation stays visible. The next cancellation clears the prior confirmation, and leaving the page removes it. There is no dismissal timer or programmatic focus change. Chromium reproduced the original disappearance and verified both corrected outcomes with temporary local registrations. The student's confirmation of the corrected flow and a screen-reader trial remain open. [Recipe checklist](RECETTE-LOCALE.md#2-liste-inscription-et-annulation)

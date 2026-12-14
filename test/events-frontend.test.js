@@ -159,7 +159,7 @@ test('AC-16 frontend integration and error recovery test', async () => {
   assert.strictEqual(windowMock.location.href, '/login');
 });
 
-test('AC-22 UI: my-registrations loading, error retry, cancellation with distinct IDs, and empty state with link', async () => {
+test('AC-22 UI: my-registrations retry and persistent cancellation confirmation with remaining or empty list', async () => {
   const htmlPath = path.join(__dirname, '../src/views/my-registrations.html');
   const htmlContent = fs.readFileSync(htmlPath, 'utf8');
   const scriptMatch = htmlContent.match(/<script>([\s\S]*?)<\/script>/);
@@ -183,19 +183,23 @@ test('AC-22 UI: my-registrations loading, error retry, cancellation with distinc
     start_time: new Date(Date.now() + 86400000).toISOString(),
     available_places: 15
   };
+  const remainingEvent = { ...registeredEvent, id: 102, registration_id: 502, title: 'Remaining Event' };
 
   let fetchCallCount = 0;
   const fetchResponses = [
     // 0: Initial fetch (deferred)
     () => initialPromise,
-    // 1: Retry fetch (success with [registeredEvent])
-    async () => ({ ok: true, json: async () => [registeredEvent] }),
+    // 1: Retry fetch with both registrations
+    async () => ({ ok: true, json: async () => [registeredEvent, remainingEvent] }),
     // 2: CSRF token fetch
     async () => ({ ok: true, json: async () => ({ csrfToken: 'test-csrf-token-abc' }) }),
     // 3: DELETE request (204 No Content)
     async () => ({ ok: true, status: 204 }),
     // 4: Refresh fetch after cancel (deferred)
-    () => refreshPromise
+    () => refreshPromise,
+    async () => ({ ok: true, json: async () => ({ csrfToken: 'test-csrf-token-abc' }) }),
+    async () => ({ ok: true, status: 204 }),
+    async () => ({ ok: true, json: async () => [] })
   ];
 
   const elements = {};
@@ -308,7 +312,7 @@ test('AC-22 UI: my-registrations loading, error retry, cancellation with distinc
   assert.strictEqual(errorContainer.style.display, 'none');
 
   const registrationsList = documentMock.getElementById('registrations-list') || documentMock.getElementById('events-list');
-  assert.strictEqual(registrationsList.children.length, 1);
+  assert.strictEqual(registrationsList.children.length, 2);
   const card = registrationsList.children[0];
   const titleEl = card.children.find(c => c.tagName === 'H3');
   assert.strictEqual(titleEl.textContent, 'My Special Event');
@@ -335,9 +339,7 @@ test('AC-22 UI: my-registrations loading, error retry, cancellation with distinc
   assert.strictEqual(clientToken, 'test-csrf-token-abc');
 
   // While refresh fetch is pending (refreshPromise not resolved yet), assert confirmation is visible and explicitly says registration was cancelled
-  const confirmEl = documentMock.getElementById('registrations-status') || documentMock.getElementById('events-status') || documentMock.getElementById('confirmation');
-  assert.ok(confirmEl);
-  assert.strictEqual(confirmEl.style.display, 'block');
+  const confirmEl = documentMock.getElementById('registrations-confirmation');
   assert.strictEqual(confirmEl.textContent, 'Registration cancelled.');
   assert.notStrictEqual(confirmEl.textContent, '');
   assert.notStrictEqual(confirmEl.textContent, 'Loading...');
@@ -346,10 +348,17 @@ test('AC-22 UI: my-registrations loading, error retry, cancellation with distinc
   const scopeMineFetches = fetchedUrls.filter(u => u === '/api/events?scope=mine');
   assert.strictEqual(scopeMineFetches.length, 3); // initial (0), retry (1), refresh (4)
 
-  // Resolve refresh with empty array
-  resolveRefresh({ ok: true, json: async () => [] });
+  resolveRefresh({ ok: true, json: async () => [remainingEvent] });
   await cancelPromise;
-  await new Promise(resolve => setImmediate(resolve));
+  assert.strictEqual(registrationsList.children.length, 1);
+  assert.strictEqual(confirmEl.textContent, 'Registration cancelled.');
+
+  const lastCancelButton = registrationsList.children[0].children.find(child => child.tagName === 'BUTTON');
+  const lastCancel = lastCancelButton._clickCb();
+  assert.strictEqual(confirmEl.textContent, '');
+  await lastCancel;
+  assert.ok(fetchedUrls.includes('/api/registrations/502'));
+  assert.strictEqual(confirmEl.textContent, 'Registration cancelled.');
 
   // Assert final empty state message explicitly says member has no registrations and includes link to /events
   const emptyStatus = documentMock.getElementById('registrations-status') || documentMock.getElementById('events-status');

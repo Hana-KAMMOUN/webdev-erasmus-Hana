@@ -66,7 +66,7 @@ h1, h2, h3, p {
   box-shadow: 0 4px 16px rgb(23 36 58 / 6%);
 }
 
-.container > h1, .container > h2 {
+.container > h1, .container > h2, .organizer-layout > section > h2 {
   margin-block-end: var(--space-lg);
 }
 
@@ -281,8 +281,20 @@ header > .message-error {
   min-block-size: 12rem;
 }
 
-#form-heading {
-  margin-block-start: var(--space-xl);
+.organizer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+}
+
+.organizer-list {
+  block-size: clamp(12rem, 40svh, 24rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-xs);
+}
+
+.organizer-form-panel {
   padding-block-start: var(--space-lg);
   border-top: 1px solid var(--line);
 }

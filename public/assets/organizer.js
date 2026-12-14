@@ -71,9 +71,9 @@ async function loadEvents() {
   eventStatus.className = 'message-status';
   eventStatus.textContent = 'Loading events...';
   retry.hidden = true;
-  eventList.replaceChildren();
   try {
     const events = await request(base);
+    const cards = document.createDocumentFragment();
     for (const event of events) {
       const item = document.createElement('li');
       item.className = 'event-card';
@@ -93,11 +93,13 @@ async function loadEvents() {
         actions.append(button);
       }
       item.append(heading, details, actions);
-      eventList.append(item);
+      cards.append(item);
     }
+    eventList.replaceChildren(cards);
     eventStatus.className = 'message-status';
     eventStatus.textContent = events.length ? '' : 'No events yet. Use the form below to create one.';
   } catch {
+    eventList.replaceChildren();
     eventStatus.className = 'message-error';
     eventStatus.textContent = 'Unable to load events. Please try again.';
     retry.hidden = false;

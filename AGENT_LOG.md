@@ -289,7 +289,7 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 
 ## Organizer keyboard walkthrough reported by the student
 
-- On the deployed Organizer page, the student used Tab and Shift+Tab and reported a logical sequence, visible focus and access to every field and button through Save event. This observation applies to Organizer on the deployed version before the local CSS refresh. The member keyboard flow remains open. [Accessibility checklist](docs/UI.md#keyboard-and-accessibility)
+- On the deployed Organizer page, the student used Tab and Shift+Tab and reported a logical sequence, visible focus and access to every field and button through Save event. This observation applies to Organizer on the deployed version before the local CSS refresh. [Accessibility checklist](docs/UI.md#keyboard-and-accessibility)
 
 ## Local ClubEvents CSS refresh
 
@@ -300,3 +300,97 @@ Autonomy: Gemini works on one approved step at a time. I decide what the failure
 
 - The student reported visually checking the real Codespaces app backed by local PostgreSQL at 380, 768 and 1280 px and repeating keyboard traversal with Tab and Shift+Tab. The student approved the style and reported no issues. This is a manual observation with no additional screenshots. The earlier Render captures document the pre-refresh build, and the headless Chromium results describe runs with simulated API responses. [UI evidence and remaining checks](docs/UI.md#local-css-refresh)
 - Reviewed the presentation diff and removed a duplicate status-class assignment in My Registrations. The walkthrough supports the responsive layout item. Keyboard-only action activation, contrast and target-size measurements, and the other unconfirmed states remain open.
+
+## Student-reported Google and Gemini checks on Render at 7caf4a1
+
+- The student reported signing in with Google in a private window, arriving on **Events** and seeing **Sign Out**. Existing-account linking remains unverified.
+- In **Organizer**, the student reported seeing **Generating suggestion...**, receiving a generated title and description, and editing both fields manually. The edits remained visible. The student did not click **Save event** during this trial.
+- No additional screenshots accompany these observations. The missing-key fallback and restored-key evidence are from `b6271d2`. Real timeout, quota exhaustion and provider outage remain untested. [UI checklist](docs/UI.md#google-and-gemini-on-render-at-7caf4a1) · [Readiness report](READINESS.md)
+
+## Render deployment gate and assertion restoration
+
+- GitHub Actions run 47071817088 for `e8ab9de` finished red. Both the `test` and `coverage` jobs failed on the deliberate assertion in “User data access unit tests with numeric IDs and fake pool.” The local failure showed the same mismatch, actual `1` and expected `2`. [Red CI run](https://github.com/Hana-KAMMOUN/webdev-erasmus-Hana/actions/runs/47071817088)
+- The student confirmed **After CI Checks Pass** and reported refreshing the Render deployment list after CI finished. No deployment for `e8ab9de` had started, and `dep-dc8iojcipgvc73c2mbmg` at `7caf4a1` remained Live. The supplied screenshot shows `7caf4a1` marked Live. This is separate from the GitHub Actions result. [Student’s Render capture](docs/evidence/render/ci-gate-render-red-blocked.png)
+- Restored the original assertion in `30b61a8` and pushed it to `main` without force after checking synchronization with `origin/main`. The commit contains only the assertion restoration. All 42 local tests passed. Coverage was 100% for the services and 92.85% of lines overall. Documentation and the capture remain local.
+- GitHub Actions run 47073194678 for the restoration finished green with all four jobs passing. [Green CI run](https://github.com/Hana-KAMMOUN/webdev-erasmus-Hana/actions/runs/47073194678)
+- The student confirmed the automatic Render deployment of `30b61a8` after the green run. The dashboard capture shows `dep-dc8j434s728c7387tg80` as **Deploy succeeded | Live**, with **Auto-Deploy**, a displayed timestamp of 3 December 2026 at 10:10:36 GMT+1 and a deployment duration of **57.7 seconds**. This observation records deployment duration. The CI gate scenario is verified across both phases. [Live automatic deployment](docs/evidence/render/ci-gate-render-green-live.png)
+
+## 2026-12-03 · Render manual rollback and restoration
+
+- The student reported starting from Live deployment `dep-dc8j434s728c7387tg80` at `30b61a8`. The rollback screenshot shows `dep-dc8j8mff3r2c73f3cjp0` at `b6271d2` as **Deploy succeeded | Live**, with trigger **Rolled back by you via Dashboard** and a Render duration of **10.5 seconds**. [Rollback dashboard](docs/evidence/render/rollback-live.png)
+- The student timed **18.82 seconds** from rollback confirmation until the old style was visible in Organizer. The browser screenshot shows the old event list and adjacent **Edit** and **Attendees** controls. This elapsed time is the student’s stopwatch observation. [Organizer after rollback](docs/evidence/render/rollback-old-style.png)
+- The student used **Manual Deploy → Deploy latest commit**. The screenshot shows `dep-dc8jaolg1s2s73a64dp0` at `30b61a8` as **Deploy succeeded | Live**, with a Render duration of **24.7 seconds**. After reloading Organizer, the student reported that the new style returned, `/health` showed `{"status":"ok","db":"ok"}`, and **Auto-Deploy** was set to **After CI Checks Pass**. The application rollback and restoration scenario is verified. The exercise covered application releases. [Restoration dashboard](docs/evidence/render/rollback-restored-live.png)
+
+## Anonymous browser navigation on Render after restoring 30b61a8
+
+- The student reported closing all private windows, opening a fresh private window without signing in, and visiting the Render site root. The browser reached `/login` and displayed the **Sign In** form. The subsequent terminal check confirmed HTTP 302. [Readiness report](READINESS.md)
+
+## Render HTTP and session security checks at 30b61a8
+
+- **Anonymous HTTP responses verified.** The student reported these Codespaces terminal results from requests sent without a cookie. `GET /` returned HTTP 302 to `https://webdev-erasmus-hana.onrender.com/login`. A nonexistent route returned HTTP 404 with `{"error":"Page not found"}`. A POST with malformed JSON returned HTTP 400 with `{"error":"Invalid JSON payload"}`. A POST with valid JSON and no session returned HTTP 401 with `{"error":"Authentication required"}`.
+- **HTTPS session cookie verified.** In Chrome, the student observed `Secure` and `HttpOnly` enabled for `connect.sid`, with `SameSite=Lax` and `Path=/`. The report includes only the cookie attributes.
+- **Registration ownership and owner cancellation verified.** Account A signed up for **Welcome Social** (event ID `1`), creating temporary registration ID `2` and taking availability from 50 to 49 places. In a separate session, B used B’s CSRF token to send `DELETE /api/registrations/2`. The response was HTTP 403 with “You cannot cancel another member's registration.” The student confirmed that A’s registration was still present under ID `2`. A then cancelled only that temporary registration. It disappeared and availability returned to 50.
+- The student’s written report provides the evidence for these checks. The subsequent malformed JSON log review is recorded below. [Readiness report](READINESS.md)
+
+## Render log review for the malformed JSON request
+
+- The student reviewed the Render log entry associated with the malformed JSON POST that returned HTTP 400 in Codespaces. The supplied screenshot shows `Invalid JSON payload` at 10:40:53 AM, followed by paths and line numbers in `body-parser`, `raw-body` and Node internals. [Render log screenshot](docs/evidence/render/render-invalid-json-log.png)
+- The captured excerpt contains no malformed JSON body, passwords, cookies, tokens, API keys or full PostgreSQL connection URLs. The 1:51:45 PM (13:51:45) startup line is a separate entry, and the excerpt provides no evidence of a crash. The review covers only the captured excerpt for this HTTP 400 case.
+
+## 2026-12-03 · Render health after inactivity and warm comparison
+
+- **After-inactivity measurement complete.** After at least 20 minutes without requesting the site, the student called `/health` on Render at 16:15:59 UTC. It returned HTTP 200 with `{"status":"ok","db":"ok"}`. Time to first byte was 12.533130 s and total time was 12.533191 s. [Curl capture](docs/evidence/render/render-cold-warm-health.png)
+- **Warm comparison complete.** The second request started at 16:16:16 UTC and returned the same HTTP status and JSON. Time to first byte was 0.146334 s and total time was 0.146440 s. [Curl capture](docs/evidence/render/render-cold-warm-health.png)
+- The Render log shows `ClubEvents server running on port 10000` at 17:16:07 Paris time (16:16:07 UTC), during the first request. That timing supports the conclusion that the application woke after inactivity. [Render startup log](docs/evidence/render/render-cold-start-log.png)
+- This single pair captures end-to-end times including network time, any application wake-up and the PostgreSQL health check. It provides neither an isolated Render startup duration nor a basis for an average or a performance guarantee.
+
+## Targeted TP4 review
+
+- Inspected Express response paths and reran the focused HTTP diagnostics test with a simulated database and in-memory sessions. The test passed. Direct responses such as the documented 302, 404, 401 and ownership 403 do not produce application diagnostics on those paths. The existing HTTP 400 excerpt covers the safe-diagnostics demonstration. [Readiness report](READINESS.md#3-what-happens-when-things-fail)
+- All six simulated frontend tests passed. Recalculated sampled contrast pairs from source with Python, including disabled text at 7.58:1. Browser timing, layout shifts and interaction-state measurements remain open. Recorded focused follow-up steps and drafted the rendering table, risk ranking and MCP explanation for personal review. [UI checklist](docs/UI.md#browser-evidence-to-collect) · [Rendering table](SPEC.md#screen-rendering)
+- `node checks/ex4.mjs` reported 29/33 with network restrictions, 32/34 in the workspace with network access, and 33/34 in a temporary copy of current repository files without the ignored local environment file. All runs exited 1. The only failure in the copy was the nine unticked UI items.
+
+## Student's keyboard-only member workflow on Render
+
+- The student personally used only Tab, Shift+Tab and Enter to sign in as a member, sign up temporarily for Welcome Social, open My Registrations, cancel only that signup, verify the original number of available places and sign out. Every step worked, confirmations were visible, and the student reported no navigation or focus problems after updates. No new screenshot was supplied. [Keyboard checklist](docs/UI.md#keyboard-and-accessibility)
+- Marked the main keyboard flow complete and narrowed the proposed keyboard risk to focus after the remaining Organizer interactions. Prepared a disposable local database procedure for the next Organizer test. No data was created or changed for that test. [Proposed risk ranking](READINESS.md#7-known-gaps-ranked-by-risk) · [Organizer procedure](docs/UI.md#organizer-test-in-a-disposable-codespace-database)
+
+## Student's manual Organizer checks in the Codespace preview
+
+- On private port 3001 with the disposable local PostgreSQL database, empty My events prompted event creation. The student created **TP4 Local UI Check**, saw “Event saved.” and saw the card appear without manually reloading. Attendees showed no registrations.
+- The student renamed event ID 1 to **TP4 Local UI Check - edited**. “Event saved.” appeared and the card updated in place. Tab and Shift+Tab navigation remained available with visible focus after saving.
+- Blocking just the events list request and reloading showed a readable error and Retry. After the student disabled blocking, Retry restored the list without a manual reload and keyboard navigation still had visible focus. Request blocking is off.
+- Marked the empty, error and success criteria complete. The edit rejection and focus after it remain unverified. The follow-up procedure distinguishes native required-field validation from HTTP 422 for a complete past date. No event data was modified during this documentation work. [Local evidence and procedure](docs/UI.md#local-organizer-observations)
+
+## Student's rejected Organizer edit in the Codespace preview
+
+- In the private local preview on port 3001, the student reported that a blank date for event ID 1 triggered browser validation and sent no PATCH. A complete past date returned HTTP 422 and displayed “Enter a title, a location, a future start time and a positive whole capacity.” The student reports two captures of the message and status.
+- The student reported that the form stayed open and Tab and Shift+Tab retained visible focus. After Cancel editing and reopening Edit, the original saved date was visible. Marked the focus criterion complete and updated the proposed risk ranking. [Local evidence](docs/UI.md#local-organizer-observations)
+
+## Automated browser measurements in the Codespace preview
+
+- Used a temporary Chrome Headless build and extracted libraries outside the repository. The real local preview served the measured pages and API responses. Browser request blocking exercised the two list error states. The sampled minimum text contrast was 5.91:1 and the smallest target width and height were 69.52 and 44 CSS pixels. Marked those two criteria complete.
+- Measured first loading frames and layout shifts on Organizer and My Registrations at 380 px. Emulated slow networking delayed the first sampled loading frames to 789.6 ms and 746.1 ms respectively. Layout shifts were observed with and without emulation. Both checklist items remain open. [Measurement details](docs/UI.md#automated-measurements-on-the-local-preview)
+- The updated clean-copy self-check passed 33/34 and exited with code 1. The sole failure was the two unticked UI items. `git diff --check` passed.
+
+## Intermediate local UI loading and layout correction
+
+- Included the shared stylesheet with the protected list HTML and rendered the Organizer menu link from the existing session role. This intermediate build laid out the editor and asynchronous list independently and retains the previous cards until refresh results arrive. The editor is above the list at narrow widths and alongside it at wider widths.
+- Repeated Chromium measurements with actual local list responses and controlled browser network emulation. No layout shifts were reported in the corrected navigation samples. Retry feedback appeared on the next sampled animation frame, within 5 ms of activation on both measured pages. Browser navigation timings include delivery of the document. [Before-and-after measurements](docs/UI.md#loading-and-layout-before-and-after)
+- All 42 tests passed against a separate disposable PostgreSQL instance. The local read-only browser smoke check passed for Organizer edit prefill and focus, cancel editing, empty Attendees, the role-specific link and the member access refusal.
+- The updated clean copy without `.env` passed 34/34 in `node checks/ex4.mjs` and exited with code 0. `git diff --check` passed.
+
+## 2026-12-14 · Current local UI and final review
+
+- Restored the single-column Organizer layout with My events above Create event. The list scrolls within a reserved region. Express checks the current organizer role in PostgreSQL before including the Organizer link in Events or My Registrations. Targeted HTTP and Chromium checks on port 3001 verified both roles, and Chromium confirmed the form heading stayed fixed during loading at 380, 768 and 1280 px. Earlier waterfall and layout-shift measurements remain attached to their intermediate build.
+- Reproduced the cancellation message disappearing at list refresh with and without remaining cards. Moved the confirmation to a persistent status region and added an automated regression check for both outcomes. Chromium verified both corrected cases using temporary registrations in the disposable local PostgreSQL database. The student reported the original issue. A student check of the corrected behavior and a screen-reader trial remain open.
+- The final review ran 42 tests successfully, with 100% service coverage for lines, branches and functions and 92.93% overall line coverage. MCP conformance passed 12/12. The clean-copy TP4 check without `.env` passed 34/34, including the public Render HTTP checks, and `git diff --check` passed. The deployed CSS matched the historical `30b61a8` baseline. The current fixes remain local.
+- Preserved the eight referenced Render captures. At the time of that review, the Gemini progress screenshot and the three personal validations were still outstanding. [Current UI evidence](docs/UI.md#current-local-version-on-port-3001) · [Remaining TP4 deliverables](READINESS.md#9-mcp)
+
+
+## Student validation and local Gemini progress evidence
+
+- The student personally validated the rendering table and explained that Express supplies the page structure while JavaScript loads the data and updates the display.
+- The student confirmed the risk order: protection and restoration of data, waiting after inactivity, and Google linking to an existing account.
+- The student confirmed that the browser remains the club’s main interface and that a local MCP client is sufficient for this exercise. Both interfaces use the same service, which checks that the registration belongs to the signed-in account before allowing cancellation.
+- The student supplied the Organizer screenshot showing **Generating suggestion...** in the local Codespace preview on port 3001. The capture records the visible loading state. Historical Render evidence remains separate. [Local screenshot](docs/ui/gemini-loading.png)

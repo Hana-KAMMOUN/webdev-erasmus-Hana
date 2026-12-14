@@ -88,6 +88,16 @@ test('AC-6 and AC-7: organizer creation, ownership, attendees and capacity throu
     assert.deepEqual((await list.json()).map(item => item.id).sort(), [event.id, createdEvent.id].sort());
     assert.equal((await request('/organizer', 'GET', owner)).status, 200);
     assert.equal((await request('/organizer', 'GET', member)).status, 403);
+    for (const page of ['/events', '/my-registrations']) {
+      const organizerPage = await request(page, 'GET', { ...owner, role: 'member' });
+      assert.equal(organizerPage.status, 200);
+      assert.equal(organizerPage.headers.get('cache-control'), 'no-store');
+      assert.match(await organizerPage.text(), /href="\/organizer">Organizer<\/a>/);
+
+      const memberPage = await request(page, 'GET', { ...member, role: 'organizer' });
+      assert.equal(memberPage.status, 200);
+      assert.doesNotMatch(await memberPage.text(), /href="\/organizer"/);
+    }
     assert.equal((await request(`${path}/${event.id}`, 'PATCH', other, details)).status, 403);
     assert.equal((await request(`${path}/${event.id}/attendees`, 'GET', other)).status, 403);
     assert.equal((await request(`${path}/${event.id}`, 'PATCH', owner, { ...details, capacity: 1 })).status, 409);

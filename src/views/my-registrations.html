@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>My Registrations - ClubEvents</title>
   <link rel="stylesheet" href="/assets/style.css">
-  <script src="/assets/organizer-link.js" defer></script>
 </head>
 <body>
   <header>
@@ -13,13 +12,16 @@
     <div id="error-container" role="alert" class="message-error"></div>
     <nav>
       <a href="/events">Upcoming Events</a>
-      <a id="organizer-link" href="/organizer" hidden>Organizer</a>
+      <!-- organizer-link -->
     </nav>
     <button id="logout-btn" class="button-secondary">Sign Out</button>
   </header>
   <main class="container">
     <h2>My Registrations</h2>
     <div class="list-content">
+      <div role="status">
+        <div id="registrations-confirmation" class="message-success"></div>
+      </div>
       <div id="registrations-status" class="message-status" aria-live="polite">Loading registrations...</div>
       <div id="registrations-error-container" role="alert" class="message-error"></div>
       <ul id="registrations-list" class="event-list"></ul>
@@ -28,6 +30,7 @@
   <script>
     const logoutBtn = document.getElementById('logout-btn');
     const errorContainer = document.getElementById('error-container');
+    const registrationsConfirmation = document.getElementById('registrations-confirmation');
     const registrationsStatus = document.getElementById('registrations-status');
     const registrationsErrorContainer = document.getElementById('registrations-error-container');
     const registrationsList = document.getElementById('registrations-list');
@@ -96,6 +99,7 @@
           const cancelBtn = document.createElement('button');
           cancelBtn.textContent = 'Cancel Registration';
           cancelBtn.addEventListener('click', async () => {
+            registrationsConfirmation.textContent = '';
             try {
               cancelBtn.disabled = true;
               const tokenRes = await fetch('/api/csrf-token');
@@ -125,9 +129,7 @@
                 throw new Error('Failed to cancel registration');
               }
 
-              registrationsStatus.className = 'message-success';
-              registrationsStatus.textContent = 'Registration cancelled.';
-              registrationsStatus.style.display = 'block';
+              registrationsConfirmation.textContent = 'Registration cancelled.';
 
               await fetchRegistrations(true);
             } catch (err) {
@@ -143,10 +145,6 @@
       } catch (err) {
         registrationsList.innerHTML = '';
         if (isBackgroundRefresh) {
-          registrationsStatus.className = 'message-success';
-          registrationsStatus.textContent = 'Registration cancelled.';
-          registrationsStatus.style.display = 'block';
-
           registrationsErrorContainer.textContent = '';
           const msgP = document.createElement('p');
           msgP.textContent = 'Unable to refresh registrations list.';

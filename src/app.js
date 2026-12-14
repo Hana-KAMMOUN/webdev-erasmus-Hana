@@ -2,6 +2,7 @@ const express = require('express');
 const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const path = require('node:path');
+const { readFileSync } = require('node:fs');
 const crypto = require('node:crypto');
 const { authenticateUser } = require('./services/auth');
 const { getUpcomingEvents, registerForEvent, cancelRegistration } = require('./services/events');
@@ -10,6 +11,14 @@ const { beginGoogleSignIn, finishGoogleSignIn } = require('./services/google-aut
 const { suggestEventText } = require('./services/event-suggestion');
 const organizer = require('./services/organizer');
 const { checkDatabase } = require('./data/db');
+
+function loadListPages() {
+  const stylesheet = readFileSync(path.join(__dirname, '../public/assets/style.css'), 'utf8');
+  return Object.fromEntries(['events', 'my-registrations', 'organizer'].map(name => {
+    const html = readFileSync(path.join(__dirname, 'views', name + '.html'), 'utf8');
+    return [name, html.replace('<link rel="stylesheet" href="/assets/style.css">', () => `<style>${stylesheet}</style>`)];
+  }));
+}
 
 function createApp(options = {}) {
   const {
@@ -31,6 +40,22 @@ function createApp(options = {}) {
   }
 
   const app = express();
+  const listPages = loadListPages();
+
+  function sendListPage(res, name, organizerLink = '') {
+    res.set('Cache-Control', 'no-store').send(listPages[name].replace('<!-- organizer-link -->', organizerLink));
+  }
+
+  async function sendMemberPage(req, res, name) {
+    let organizerLink = '';
+    try {
+      await organizer.requireOrganizer(pool, req.session.userId);
+      organizerLink = '<a id="organizer-link" href="/organizer">Organizer</a>';
+    } catch (error) {
+      if (error.name !== 'OrganizerForbiddenError') throw error;
+    }
+    sendListPage(res, name, organizerLink);
+  }
 
   if (trustProxy) {
     app.set('trust proxy', 1);
@@ -110,17 +135,9 @@ function createApp(options = {}) {
     });
   });
 
-  app.get('/events', requireAuth, initializeCsrf, (req, res, next) => {
-    res.sendFile(path.join(__dirname, 'views/events.html'), (err) => {
-      if (err) next(err);
-    });
-  });
+  app.get('/events', requireAuth, initializeCsrf, (req, res) => sendMemberPage(req, res, 'events'));
 
-  app.get('/my-registrations', requireAuth, initializeCsrf, (req, res, next) => {
-    res.sendFile(path.join(__dirname, 'views/my-registrations.html'), (err) => {
-      if (err) next(err);
-    });
-  });
+  app.get('/my-registrations', requireAuth, initializeCsrf, (req, res) => sendMemberPage(req, res, 'my-registrations'));
 
   app.get('/api/auth/me', requireAuth, (req, res) => {
     res.set('Cache-Control', 'no-store').json({ role: req.session.role });
@@ -275,7 +292,7 @@ function createApp(options = {}) {
         return res.status(400).json({ error: 'Invalid event ID' });
       }
       try {
-        await handler(req, res, req.session.userId, eventId, next);
+        await handler(req, res, req.session.userId, eventId);
       } catch (error) {
         const status = organizerStatuses.get(error.name);
         if (!status) return next(error);
@@ -284,11 +301,9 @@ function createApp(options = {}) {
     };
   }
 
-  app.get('/organizer', requireAuth, organizerRoute(async (req, res, userId, eventId, next) => {
+  app.get('/organizer', requireAuth, organizerRoute(async (req, res, userId) => {
     await organizer.requireOrganizer(pool, userId);
-    res.sendFile(path.join(__dirname, 'views/organizer.html'), error => {
-      if (error) next(error);
-    });
+    sendListPage(res, 'organizer');
   }));
   app.get('/api/organizer/events', requireAuth, organizerRoute(async (req, res, userId) => {
     res.json(await organizer.listEvents(pool, userId));

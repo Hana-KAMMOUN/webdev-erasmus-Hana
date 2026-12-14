@@ -117,7 +117,7 @@ The MCP `register` tool enters through `mcp-server/server.js`. The dispatcher in
 
 One detail crosses the layer boundary. `registerForEvent` sends the commands that begin, commit and roll back the transaction. Keeping those commands in the service makes it easy to see that the lock, count and insert happen in one transaction. The queries that read and write the tables live in the data layer.
 
-**À compléter par l’étudiante (TP4)** — add your rendering table here after the live four-state and waterfall checks. Include Sign In, Upcoming Events, My Registrations and Organizer. For each screen, explain where rendering happens, why you chose it and what users see while waiting.
+The student personally reviewed and validated the [screen rendering table](#screen-rendering).
 
 ## Acceptance criteria
 <!-- Every criterion carries an id. A test proves it by naming that id in its title, for example
@@ -175,6 +175,19 @@ One detail crosses the layer boundary. `registerForEvent` sends the commands tha
 - [AC-24] A signed-in member tries to sign up using a valid event ID that does not exist. The API returns 404 with `{"error":"Event not found"}` and the page shows "Event not found". No registration is created.
 
 - [AC-25] A signed-in member tries to cancel a registration that does not exist. The API returns 404 with `{"error":"Registration not found"}`. If the member cancels their own registration twice, the first request returns 204 and frees one place; the second returns 404 and leaves the number of available places unchanged.
+
+## Screen rendering
+
+The student personally validated this table. The server provides the page structure, and browser JavaScript loads the data and updates what users see.
+
+| Screen | What Express sends | What browser JavaScript renders or updates | Why this fits the screen |
+| --- | --- | --- | --- |
+| Sign In (`/login`) | A complete HTML form and Google sign-in link. A signed-in visitor is redirected to Events. | Shows progress and errors, retrieves a CSRF token, submits credentials as JSON and navigates to Events after success. | The form is present in the initial document. Submission feedback stays on the form. |
+| Upcoming Events (`/events`) | An authenticated HTML shell with inline shared CSS and a loading message. Express checks the current organizer role in PostgreSQL before including the Organizer link. | Fetches `GET /api/events`, builds event cards, and shows empty, error and Retry states. Signup posts a registration and refreshes available places. | The API provides current availability and the browser can update the list after signup. |
+| My Registrations (`/my-registrations`) | An authenticated HTML shell with inline shared CSS and a loading message. Express checks the current organizer role in PostgreSQL before including the Organizer link. | Fetches `GET /api/events?scope=mine`, renders cards or the empty/error state, and refreshes after cancellation. A separate status region keeps the confirmation visible, including when the list is empty. | The server scopes the data to the member and the browser updates the list in place. |
+| Organizer (`/organizer`) | After checking the organizer role in PostgreSQL, Express sends inline shared CSS, My events with its loading status and scrollable list region, then Create event in one column. | Loads organizer events and attendees from JSON endpoints, populates the edit form, submits create and edit requests, and fills editable fields on suggestion success. | The organizer can edit the form while list data and feedback are updated in place. |
+
+[HTTP routes](src/app.js) · [Sign In](src/views/login.html) · [Upcoming Events](src/views/events.html) · [My Registrations](src/views/my-registrations.html) · [Organizer](src/views/organizer.html) · [Organizer script](public/assets/organizer.js)
 
 ## Traceability
 <!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->

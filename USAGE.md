@@ -63,3 +63,11 @@ Separate CLI measurements and credits are unavailable for 28 November. The ClubE
 | Codex chat in Codespaces, `gpt-6.2-sol` | 1,765,562 | 1,723,904 | 6,002 | 7 min 20.982 s | Unavailable |
 
 These are the cumulative counters from the separate 30 November chat through its second completed turn, at 17:18:19.552 UTC. The two recorded turn durations were 52.121 s and 388.861 s. The row counts that chat once and excludes the 28 November chat and the later screenshot review and documentation turn. The coverage demonstration used simulated providers. No live ClubEvents Gemini request was made during the demonstration.
+
+## TP4 local follow-up and final review (2026-12-14)
+
+| Tool | Work recorded | Input tokens | Output tokens | Duration | Credits and cost |
+| --- | --- | --- | --- | --- | --- |
+| Codex chat in Codespaces | Organizer navigation and layout, local recipe, cancellation feedback, final review and documentation | Unavailable | Unavailable | Unavailable | Unavailable |
+
+The recorded checks used local HTTP, automated Chromium and Node tests, plus read-only checks of public Render and GitHub evidence. Automated provider tests used simulated responses. No live Gemini request was made by Codex during this follow-up. The historical student-reported live Gemini trials remain in the readiness report. No usage totals or charges are available for these follow-up turns.
